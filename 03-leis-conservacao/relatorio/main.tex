@@ -1,0 +1,69 @@
+\documentclass[12pt, a4paper]{article}
+
+% Pacotes essenciais
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\usepackage{geometry}
+\geometry{top=3cm, bottom=2cm, left=3cm, right=2cm}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{soul}
+\usepackage[font=small, labelfont=bf, textfont=it]{caption}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{algorithm,algpseudocode,listings}
+\usepackage{tikz}
+\usepackage{subcaption}
+\usetikzlibrary{shapes,arrows.meta,positioning}
+\graphicspath{{../resultados/introducao/figuras/}{../resultados/item_a/figuras/}{../resultados/item_b/figuras/}{../resultados/item_c/figuras/}{../resultados/item_d/figuras/}}
+
+% Configuração do pacote Minted para códigos mais elegantes
+\usepackage{minted}
+\usemintedstyle{tango} % Outras opções legais: vs, monokai, pastie
+
+% Configuração de links e metadados
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={Relatório IC-PICME - Leis de Conservação},
+}
+
+% Informações do cabeçalho
+\title{\vspace{-2cm}\textbf{Atividade de IC-PICME: Leis de Conservação}}
+\author{
+    Sophia Damm Zogaib Mardones \\
+    \small Universidade Estadual de Campinas (UNICAMP) 
+}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+
+\section{Introdução}
+\label{sec:introducao}
+
+\section{Equação de Burgers 1D Sem Viscosidade}
+
+\subsection{Fundamentação teórica}
+
+%-------------------------------------------------------------------------------------
+\begin{thebibliography}{99}
+
+\bibitem{leveque2007}
+R.~J.~LeVeque.
+\newblock \emph{Finite Difference Methods for Ordinary and Partial Differential Equations: Steady-State and Time-Dependent Problems}.
+\newblock SIAM, Filadélfia, 2007.
+
+\end{thebibliography}
+
+
+\end{document}

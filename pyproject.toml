@@ -12,4 +12,4 @@ dependencies = [
 ]
 
 [tool.setuptools.packages.find]
-where = ["02-pvi-motivacao/src"]
+where = ["02-pvi-motivacao/src", "03-leis-conservacao/src"]
