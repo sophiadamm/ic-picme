@@ -1,0 +1,17 @@
+\begin{table}[H]
+    \centering
+    \begin{tabular}{llccccc}
+        \toprule
+        Caso & Esquema & Passos & Erro $L^1$ & Erro $L^2$ & Erro $L^\infty$ & $|\Delta M|$ \\
+        \midrule
+        Rarefação Pura & LF & 12 & 1.046e-01 & 1.225e-01 & 2.312e-01 & 7.11e-17 \\
+        Rarefação Pura & Q-LF & 12 & 4.000e-01 & 5.158e-01 & 9.500e-01 & 0.00e+00 \\
+        Choque Puro & LF & 17 & 8.485e-02 & 1.943e-01 & 4.916e-01 & 0.00e+00 \\
+        Choque Puro & Q-LF & 17 & 1.546e-02 & 5.462e-02 & 1.932e-01 & 0.00e+00 \\
+        Ponto Sônico & LF & 12 & 9.146e-02 & 1.122e-01 & 2.250e-01 & 0.00e+00 \\
+        Ponto Sônico & Q-LF & 12 & 1.164e-01 & 1.868e-01 & 4.503e-01 & 0.00e+00 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Erros discretos e conservação de massa nos problemas de Riemann de Burgers ($N = 100$, $t = 0.4$, $\text{CFL} = 0.9$).}
+    \label{tab:resumo_riemann_item_a}
+\end{table}
