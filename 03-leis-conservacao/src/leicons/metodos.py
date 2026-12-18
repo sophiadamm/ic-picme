@@ -1,11 +1,8 @@
-import time
 import numpy as np
 
 
 def lax_friedrichs(prob, N: int, tf: float, cfl: float = 0.9):
     """Método de Lax-Friedrichs clássico (Ex10.12e)."""
-    t0_cpu = time.perf_counter()
-
     f = prob.lei.f
     df = prob.lei.df
     xL, xR = prob.x_lim
@@ -16,8 +13,6 @@ def lax_friedrichs(prob, N: int, tf: float, cfl: float = 0.9):
     u = prob.u0(x).astype(float)
 
     t = 0.0
-    passos = 0
-    nfev = 0
 
     while t < tf:
         # Passo de tempo adaptativo via condição CFL (Ex10.12i)
@@ -33,26 +28,16 @@ def lax_friedrichs(prob, N: int, tf: float, cfl: float = 0.9):
         u_dir = u_ext[2:]   # u_{i+1}^n
 
         # Atualização explícita (Ex10.12e)
-        f_ext = f(u_ext)    # 1 avaliação vetorial de f por passo
-        nfev += 1
+        f_ext = f(u_ext)
         u = 0.5 * (u_esq + u_dir) - (dt / (2.0 * dx)) * (f_ext[2:] - f_ext[:-2])
 
         t = tf if ultimo_passo else (t + dt)
-        passos += 1
 
-    stats = {
-        "passos": passos,
-        "nfev": nfev,
-        "runtime": time.perf_counter() - t0_cpu,
-        "dx": dx,
-    }
-    return x, u, stats
+    return x, u, dx
 
 
 def lax_friedrichs_q(prob, N: int, tf: float, cfl: float = 0.9):
     """Método de Lax-Friedrichs na Q-forma escalar (Ex10.12c, g, h)."""
-    t0_cpu = time.perf_counter()
-
     f = prob.lei.f
     df = prob.lei.df
     xL, xR = prob.x_lim
@@ -63,8 +48,6 @@ def lax_friedrichs_q(prob, N: int, tf: float, cfl: float = 0.9):
     u = prob.u0(x).astype(float)
 
     t = 0.0
-    passos = 0
-    nfev = 0
 
     while t < tf:
         # Passo de tempo adaptativo via condição CFL (Ex10.12i)
@@ -77,7 +60,6 @@ def lax_friedrichs_q(prob, N: int, tf: float, cfl: float = 0.9):
         # Células fantasmas -> N + 1 interfaces entre células adjacentes (i, i+1)
         u_ext = np.pad(u, pad_width=1, mode="edge")
         f_ext = f(u_ext)
-        nfev += 1
 
         u_L = u_ext[:-1]  # estado à esquerda da interface i+1/2
         u_R = u_ext[1:]   # estado à direita da interface i+1/2
@@ -100,12 +82,5 @@ def lax_friedrichs_q(prob, N: int, tf: float, cfl: float = 0.9):
         u = u - (dt / dx) * (fluxo[1:] - fluxo[:-1])
 
         t = tf if ultimo_passo else (t + dt)
-        passos += 1
 
-    stats = {
-        "passos": passos,
-        "nfev": nfev,
-        "runtime": time.perf_counter() - t0_cpu,
-        "dx": dx,
-    }
-    return x, u, stats
+    return x, u, dx

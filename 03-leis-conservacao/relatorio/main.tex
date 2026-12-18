@@ -51,18 +51,245 @@
 \section{Introdução}
 \label{sec:introducao}
 
-\section{Equação de Burgers 1D Sem Viscosidade}
+\subsection{Leis de Conservação}
 
-\subsection{Fundamentação teórica}
+Leis de conservação expressam o princípio físico de que grandezas como massa, momento e energia não são criadas nem destruídas, apenas transportadas~\cite{leveque1990, leveque2002}. Se $u(x,t)$ é a densidade de uma grandeza conservada e $f(u)$ seu fluxo local, o balanço em qualquer intervalo $[x_1,x_2]$ estabelece que a variação temporal da quantidade total iguala o fluxo líquido nas fronteiras:
+\begin{equation}
+    \frac{d}{dt}\int_{x_1}^{x_2} u(x,t)\,dx = f\big(u(x_1,t)\big) - f\big(u(x_2,t)\big).
+    \label{eq:forma_integral}
+\end{equation}
+Onde $u$ é suave, o Teorema Fundamental do Cálculo e a arbitrariedade de $[x_1,x_2]$ conduzem à forma diferencial
+\begin{equation}
+    u_t + f(u)_x = 0.
+    \label{eq:forma_diferencial}
+\end{equation}
+Pela regra da cadeia, \eqref{eq:forma_diferencial} equivale a $u_t + f'(u)u_x = 0$: ao longo das \emph{curvas características} $dx/dt = f'(u)$, vale $du/dt = 0$, de modo que $u$ --- e, logo, a velocidade $f'(u)$ --- permanece constante.
+
+Em modelos não lineares, características mais rápidas alcançam as mais lentas e se cruzam em tempo finito, gerando choques onde~\eqref{eq:forma_diferencial} perde sentido clássico. Amplia-se então o conceito para \emph{soluções fracas}, que satisfazem a forma integral contra funções-teste $\phi \in C_0^1$, dispensando derivadas de $u$~\cite{leveque1990, leveque2002}. Em uma descontinuidade entre $u_L$ e $u_R$, essa formulação impõe a velocidade de Rankine--Hugoniot,
+\begin{equation}
+    s = \frac{f(u_R)-f(u_L)}{u_R-u_L}.
+    \label{eq:rankine_hugoniot}
+\end{equation}
+Como soluções fracas não são únicas, critérios de entropia selecionam a solução fisicamente admissível (Seção~\ref{sec:burgers})~\cite{leveque1990, leveque2002}.
+
+\subsection{Métodos Conservativos}
+
+Em volumes finitos, discretizamos o domínio em $N$ células de centros $x_j$ e largura $\Delta x$. Aproximando a média celular por $U_j^n \approx \frac{1}{\Delta x}\int_{x_{j-1/2}}^{x_{j+1/2}} u(x,t_n)\,dx$, um método explícito é \emph{conservativo} quando reproduz o balanço~\eqref{eq:forma_integral} em cada célula:
+\begin{equation}
+    U_j^{n+1} = U_j^n - \frac{\Delta t}{\Delta x}\big(F_{j+1/2}^n - F_{j-1/2}^n\big),
+    \label{eq:metodo_conservativo}
+\end{equation}
+em que $F_{j+1/2}^n$ é o fluxo numérico na interface $x_{j+1/2}$. Essa forma garante duas propriedades essenciais:
+\begin{itemize}
+    \item \textbf{Conservação discreta:} somando~\eqref{eq:metodo_conservativo} sobre todas as células, os fluxos internos se cancelam aos pares e restam apenas os fluxos de fronteira, conservando a massa total discreta~\cite{leveque2002}.
+    \item \textbf{Solução fraca correta:} pelo Teorema de Lax--Wendroff, se um método conservativo e consistente (fluxo Lipschitz contínuo com $F(c,c) = f(c)$) converge ao refinar a malha, o limite é necessariamente uma solução fraca~\cite{leveque1990, holden2015}.
+\end{itemize}
+Em regimes suaves, esquemas não conservativos (baseados em $u_t + f'(u)u_x = 0$) mantêm a mesma ordem de precisão, mas diante de choques podem violar~\eqref{eq:rankine_hugoniot}~\cite{leveque2002}. Por isso, adotamos exclusivamente métodos conservativos.
+
+\subsubsection*{Q-Forma e Difusão Artificial}
+\label{sec:q_form}
+
+Para especificar~\eqref{eq:metodo_conservativo}, é preciso escolher o fluxo numérico $F_{j+1/2}^n$. A média aritmética simples, $\frac{1}{2}\big(f(U_j^n) + f(U_{j+1}^n)\big)$, leva ao esquema centrado (FTCS), incondicionalmente instável para leis de conservação hiperbólicas~\cite{leveque2002, thomas1995}.
+
+Adiciona-se então um termo de difusão numérica (viscosidade artificial) que amortece modos oscilatórios de alta frequência sem quebrar a conservação~\cite{leveque2002}. A família geral de fluxos conservativos de três pontos escreve-se na \emph{Q-forma}~\cite{leveque2002}:
+\begin{equation}
+    F_{j+1/2}^n = \frac{1}{2}\big(f(U_j^n) + f(U_{j+1}^n)\big) - \frac{1}{2}Q_{j+1/2}\big(U_{j+1}^n - U_j^n\big),
+    \label{eq:q_form}
+\end{equation}
+combinando transporte centrado com dissipação proporcional ao salto $U_{j+1}^n - U_j^n$, controlada por $Q_{j+1/2} \ge 0$. Para estabilidade sem oscilações, deve-se ter $Q_{j+1/2} \in \big[|\tilde{a}_{j+1/2}|,\; \frac{\Delta x}{\Delta t}\big]$, onde $\tilde{a}_{j+1/2}$ é a velocidade efetiva da onda na interface: abaixo do piso $|\tilde{a}_{j+1/2}|$ a dissipação não contém a instabilidade centrada; acima do teto $\frac{\Delta x}{\Delta t}$, a própria difusão explícita desestabiliza o passo temporal.
+
+Comparamos neste trabalho os dois esquemas nos extremos desse intervalo:
+\begin{itemize}
+    \item \textbf{Lax--Friedrichs clássico (LF):} adota o teto $Q_{j+1/2} = \frac{\Delta x}{\Delta t}$, aplicando viscosidade global uniforme determinada apenas pela razão de malha~\cite{leveque2002}. Substituindo em~\eqref{eq:metodo_conservativo}, os termos em $U_j^n$ se cancelam e obtém-se
+    \begin{equation}
+        U_j^{n+1} = \frac{1}{2}\big(U_{j-1}^n + U_{j+1}^n\big) - \frac{\Delta t}{2\Delta x}\big(f(U_{j+1}^n) - f(U_{j-1}^n)\big).
+        \label{eq:lf}
+    \end{equation}
+    \item \textbf{Q-forma escalar de Lax--Friedrichs (Q-LF):} adota o piso $Q_{j+1/2} = |\tilde{a}_{j+1/2}|$, gerando o fluxo tipo Roe~\cite{leveque1990}
+    \begin{equation}
+        F_{j+1/2}^n = \frac{1}{2}\big(f(U_j^n) + f(U_{j+1}^n)\big) - \frac{1}{2}|\tilde{a}_{j+1/2}|\big(U_{j+1}^n - U_j^n\big),
+        \label{eq:qlf}
+    \end{equation}
+    usado em~\eqref{eq:metodo_conservativo}, com velocidade média de Roe na interface
+    \begin{equation}
+        \tilde{a}_{j+1/2} =
+        \begin{cases}
+            \dfrac{f(U_{j+1}^n) - f(U_j^n)}{U_{j+1}^n - U_j^n}, & \text{se } U_{j+1}^n \neq U_j^n, \\[0.8em]
+            f'(U_j^n), & \text{se } U_{j+1}^n = U_j^n.
+        \end{cases}
+        \label{eq:roe}
+    \end{equation}
+\end{itemize}
+Assim, a linearização de Roe~\eqref{eq:roe} torna a dissipação em~\eqref{eq:qlf} adaptativa à velocidade local da onda, enquanto em~\eqref{eq:lf} ela permanece fixa em todo o domínio.
+
+\subsubsection*{Condição CFL}
+\label{sec:cfl}
+
+Em um esquema explícito de três pontos como~\eqref{eq:metodo_conservativo}, o \emph{domínio de dependência numérico} de $U_j^{n+1}$ restringe-se ao alcance de uma célula ($\Delta x$) por passo ($\Delta t$), enquanto o \emph{domínio físico} da EDP propaga informação com velocidade máxima $a_{\max} = \max_u |f'(u)|$~\cite{leveque1990, thomas1995, morton2005}.
+
+A condição de Courant--Friedrichs--Lewy (CFL) exige que o domínio numérico contenha o físico para haver convergência --- caso contrário, perturbações fora do estêncil alterariam a solução exata sem afetar a aproximação~\cite{leveque1990, thomas1995}. Isso impõe $a_{\max}\Delta t \le \Delta x$, ou seja, em termos do número de Courant $\nu$:
+\begin{equation}
+    \nu = \frac{\Delta t}{\Delta x}\max_u |f'(u)| \le 1.
+    \label{eq:cfl}
+\end{equation}
+Como em problemas não lineares $f'(u)$ varia no espaço e no tempo, fixamos $\mathrm{CFL} = 0{,}9$ e ajustamos $\Delta t = \mathrm{CFL}\,\Delta x / \max_j |f'(U_j^n)|$ a cada iteração, mantendo uma margem de segurança abaixo do limite unitário.
+
+\subsection{Ambiente Computacional, Fluxo de Trabalho e Decisões de Implementação}
+
+As implementações estão em Python (NumPy e Matplotlib), no pacote \texttt{leicons} (\path{src/leicons}), organizado nos módulos de problemas (\path{problemas.py}), métodos (\path{metodos.py}), utilitários e métricas (\path{uteis.py}) e gráficos (\path{plotagem.py}). Cada experimento possui um script em \path{experimentos/} que gera figuras, tabelas e dados em \path{resultados/}, importados diretamente no relatório. O código-fonte completo está disponível em \url{https://github.com/sophiadamm/ic-picme/tree/main/03-leis-conservacao}.
+
+Em todos os testes, utiliza-se malha uniforme de volumes finitos com células fantasmas por extrapolação de ordem zero nas bordas e passo temporal adaptativo via~\eqref{eq:cfl} ($\mathrm{CFL} = 0{,}9$). Para avaliar precisão e conservação de forma complementar, acompanhamos em todo o relatório as seguintes métricas:
+\begin{itemize}
+    \item \textbf{Erros discretos $L^1$, $L^2$ e $L^\infty$:} medidos contra a solução exata $u(x_j, t_f)$. A norma $L^1$ ($\Delta x \sum_j |U_j - u(x_j,t_f)|$) é a métrica natural para leis de conservação, pois mede a área total de erro e mantém convergência mesmo na presença de choques; a norma $L^2$ ($\sqrt{\Delta x \sum_j |U_j - u(x_j,t_f)|^2}$) penaliza mais fortemente desvios concentrados, destacando a difusão em transições e quinas; e a norma $L^\infty$ ($\max_j |U_j - u(x_j,t_f)|$) captura o pior erro pontual, sendo sensível a artefatos localizados (como choques de expansão no ponto sônico ou oscilações), ainda que não convirja a zero em descontinuidades.
+    \item \textbf{Balanço de massa ($|\Delta M|$):} diferença absoluta entre a massa final $\Delta x \sum_j U_j$ e a massa esperada pelo fluxo de fronteira, verificando numericamente a conservação garantida por~\eqref{eq:metodo_conservativo}.
+\end{itemize}
+
+\section{Equação de Burgers 1D Sem Viscosidade}
+\label{sec:burgers}
+
+Os primeiros experimentos analisam a equação de Burgers 1D sem viscosidade, obtida tomando o fluxo estritamente convexo $f(u) = \frac{1}{2}u^2$ em~\eqref{eq:forma_diferencial}:
+\begin{equation}
+    u_t + \left(\frac{1}{2}u^2\right)_x = 0.
+    \label{eq:burgers}
+\end{equation}
+Para explorar os regimes de propagação de ondas, consideramos o Problema de Riemann centrado em $x_0$, com condição inicial descontínua $u_L$ para $x < x_0$ e $u_R$ para $x \ge x_0$.
+
+Em regiões suaves, \eqref{eq:burgers} reescreve-se como $u_t + u\,u_x = 0$, de modo que a velocidade característica coincide com a solução ($f'(u) = u$) e as características são retas $x(t) = \xi + u_0(\xi)t$~\cite{leveque1990}. Disso decorrem dois regimes no Problema de Riemann:
+\begin{itemize}
+    \item \textbf{Onda de choque ($u_L > u_R$):} características à esquerda viajam mais rápido e se cruzam com as da direita, formando uma descontinuidade que, por~\eqref{eq:rankine_hugoniot}, propaga-se com velocidade
+    \begin{equation}
+        s = \frac{\frac{1}{2}u_R^2 - \frac{1}{2}u_L^2}{u_R - u_L} = \frac{u_L + u_R}{2}.
+        \label{eq:choque_burgers}
+    \end{equation}
+    \item \textbf{Onda de rarefação ($u_L < u_R$):} características divergem e abrem um leque ($x_0 + u_L t < x < x_0 + u_R t$) preenchido continuamente por $u(x,t) = \frac{x - x_0}{t}$~\cite{leveque1990}.
+\end{itemize}
+
+Para $u_L < u_R$, tanto a rarefação contínua quanto um choque de expansão com velocidade~\eqref{eq:choque_burgers} são soluções fracas~\cite{leveque2002}. Para selecionar a única solução fisicamente admissível, impõe-se a condição de entropia de Lax~\cite{leveque1990}:
+\begin{equation}
+    f'(u_L) > s > f'(u_R) \iff u_L > \frac{u_L + u_R}{2} > u_R,
+\end{equation}
+exigindo que as características entrem no choque, nunca emerjam dele. Isso descarta o choque de expansão e define univocamente a solução de entropia de Burgers:
+\begin{equation}
+    u(x,t) =
+    \begin{cases}
+        \begin{aligned}
+            &\begin{cases}
+                u_L, & x < x_0 + st, \\
+                u_R, & x > x_0 + st,
+            \end{cases}
+        \end{aligned} & \text{se } u_L > u_R \text{ (choque)}, \\[2.2em]
+        \begin{aligned}
+            &\begin{cases}
+                u_L, & x \le x_0 + u_L t, \\
+                \dfrac{x - x_0}{t}, & x_0 + u_L t < x < x_0 + u_R t, \\
+                u_R, & x \ge x_0 + u_R t,
+            \end{cases}
+        \end{aligned} & \text{se } u_L < u_R \text{ (rarefação)}.
+    \end{cases}
+    \label{eq:sol_exata_burgers}
+\end{equation}
+
+\subsection{Item a -- Problemas de Riemann}
+\label{sec:item_a}
+
+\paragraph{Experimento.} Resolvemos~\eqref{eq:burgers} em $[-2,2]$ com $x_0=0$, $N=100$ células, $t_f=0.4$ e $\mathrm{CFL}=0.9$, via LF~\eqref{eq:lf} e Q-LF~\eqref{eq:qlf}, nos três casos da Tabela~\ref{tab:casos_riemann}. Comparamos os perfis com~\eqref{eq:sol_exata_burgers} e resumimos erros e balanço de massa na Tabela~\ref{tab:resumo_riemann_item_a}.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lccl}
+        \toprule
+        Caso & $u_L$ & $u_R$ & Solução exata \\
+        \midrule
+        Rarefação pura & $-1.0$ & $1.0$ & rarefação centrada, com ponto sônico ($u=0$) \\
+        Choque puro & $1.5$ & $-0.5$ & choque com $s=0.5$ \\
+        Ponto sônico & $-1.0$ & $0.5$ & rarefação transônica \\
+        \bottomrule
+    \end{tabular}
+    \caption{Problemas de Riemann considerados no Item a.}
+    \label{tab:casos_riemann}
+\end{table}
+
+\input{../resultados/item_a/tabelas/resumo_riemann_item_a.tex}
+
+\subsubsection{Rarefação pura}
+
+% \begin{itemize}
+%     \item \textbf{Configuração:} $u_L=-1<u_R=1$. As características divergem e formam um leque $u=x/t$ em $-t<x<t$.
+%     \item \textbf{Solução exata:} onda de rarefação contínua que passa por $u=0$ em $x=0$.
+%     \item \textbf{Resultados:} o LF aproxima o leque com um perfil em degraus, difusivo nas quinas. No Q-LF, $\tilde a=0$ na interface central, a dissipação se anula e o dado inicial permanece estacionário: surge um choque de expansão (\emph{expansion shock}) em $x=0$, que viola a condição de entropia. Seu erro $L^1$ é 3,8 vezes maior que o do LF (Tabela~\ref{tab:resumo_riemann_item_a}, Figura~\ref{fig:rarefacao}).
+% \end{itemize}
+
+% \begin{figure}[H]
+%     \centering
+%     \begin{subfigure}[b]{0.49\textwidth}
+%         \includegraphics[width=\textwidth]{ex1a_rarefacao_transonica.png}
+%         \caption{Domínio completo.}
+%     \end{subfigure}
+%     \hfill
+%     \begin{subfigure}[b]{0.49\textwidth}
+%         \includegraphics[width=\textwidth]{ex1a_rarefacao_transonica_zoom.png}
+%         \caption{Detalhe da região da onda.}
+%     \end{subfigure}
+%     \caption{Rarefação pura ($u_L=-1$, $u_R=1$, $N=100$, $t=0.4$): solução exata e esquemas LF e Q-LF.}
+%     \label{fig:rarefacao}
+% \end{figure}
+
+\subsubsection{Choque puro}
+% \begin{itemize}
+%     \item \textbf{Configuração:} $u_L=1.5>u_R=-0.5$. As características convergem.
+%     \item \textbf{Solução exata:} choque com velocidade $s=0.5$ por~\eqref{eq:rankine_hugoniot}, ou seja, em $x=0.2$ para $t=0.4$.
+%     \item \textbf{Resultados:} ambos os esquemas posicionam o choque corretamente, como esperado de métodos conservativos. O Q-LF o resolve com menos células de transição e erro $L^1$ cerca de 5,5 vezes menor (Tabela~\ref{tab:resumo_riemann_item_a}), enquanto o LF é mais difusivo (Figura~\ref{fig:choque}).
+% \end{itemize}
+
+% \begin{figure}[H]
+%     \centering
+%     \begin{subfigure}[b]{0.49\textwidth}
+%         \includegraphics[width=\textwidth]{ex1a_choque_puro.png}
+%         \caption{Domínio completo.}
+%     \end{subfigure}
+%     \hfill
+%     \begin{subfigure}[b]{0.49\textwidth}
+%         \includegraphics[width=\textwidth]{ex1a_choque_puro_zoom.png}
+%         \caption{Detalhe da região do choque.}
+%     \end{subfigure}
+%     \caption{Choque puro ($u_L=1.5$, $u_R=-0.5$, $N=100$, $t=0.4$): solução exata e esquemas LF e Q-LF.}
+%     \label{fig:choque}
+% \end{figure}
+
+\subsubsection{Ponto sônico}
+% \begin{itemize}
+%     \item \textbf{Configuração:} $u_L=-1<0<u_R=0.5$. A rarefação contém o ponto sônico $u=0$, onde a característica é estacionária ($f'(u)=0$).
+%     \item \textbf{Solução exata:} rarefação transônica, com $u=x/t$ para $-t<x<0.5t$.
+%     \item \textbf{Resultados:} o LF é mais preciso (erro $L^1$ de $9.1\times10^{-2}$, contra $1.2\times10^{-1}$ do Q-LF). O Q-LF representa mal a rarefação perto do ponto sônico: forma um salto entre $u\approx-0.5$ e $u=0.5$ em $x\approx0$ (um choque de expansão parcial, pois a velocidade de Roe $\tilde a=-0.25$ da descontinuidade inicial torna o salto quase estacionário) e tem erro $L^\infty$ duas vezes maior (Figura~\ref{fig:sonico}). Em todos os casos o erro de massa é da ordem de $10^{-16}$ ou nulo, como garantido pela forma conservativa.
+% \end{itemize}
+
+% \begin{figure}[H]
+%     \centering
+%     \begin{subfigure}[b]{0.49\textwidth}
+%         \includegraphics[width=\textwidth]{ex1a_ponto_sonico.png}
+%         \caption{Domínio completo.}
+%     \end{subfigure}
+%     \hfill
+%     \begin{subfigure}[b]{0.49\textwidth}
+%         \includegraphics[width=\textwidth]{ex1a_ponto_sonico_zoom.png}
+%         \caption{Detalhe da região do ponto sônico.}
+%     \end{subfigure}
+%     \caption{Rarefação transônica ($u_L=-1$, $u_R=0.5$, $N=100$, $t=0.4$): solução exata e esquemas LF e Q-LF.}
+%     \label{fig:sonico}
+% \end{figure}
+
+\subsection{Item b -- Dados Iniciais Suaves}
+\subsection{Item c -- Estudo Refinamento da Malha}
 
 %-------------------------------------------------------------------------------------
-\begin{thebibliography}{99}
-
-\bibitem{leveque2007}
-R.~J.~LeVeque.
-\newblock \emph{Finite Difference Methods for Ordinary and Partial Differential Equations: Steady-State and Time-Dependent Problems}.
-\newblock SIAM, Filadélfia, 2007.
-
+\begin{thebibliography}{9}
+    \bibitem{leveque1990} Randall J. LeVeque. \newblock \emph{Numerical Methods for Conservation Laws}. \newblock Lectures in Mathematics, ETH-Z\"urich. Birkh\"auser-Verlag, Basel, 1990.
+    \bibitem{leveque2002} Randall J. LeVeque. \newblock \emph{Finite Volume Methods for Hyperbolic Problems}. \newblock Cambridge Texts in Applied Mathematics. Cambridge University Press, 2002.
+    \bibitem{leveque2007} Randall J. LeVeque. \newblock \emph{Finite Difference Methods for Ordinary and Partial Differential Equations: Steady-State and Time-Dependent Problems}. \newblock Society for Industrial and Applied Mathematics (SIAM), Philadelphia, 2007.
+    \bibitem{thomas1995} J. W. Thomas. \newblock \emph{Numerical Partial Differential Equations: Finite Difference Methods}. \newblock Texts in Applied Mathematics, vol.~22. Springer-Verlag, New York, 1995.
+    \bibitem{strikwerda2004} John C. Strikwerda. \newblock \emph{Finite Difference Schemes and Partial Differential Equations}. \newblock 2nd ed. Society for Industrial and Applied Mathematics (SIAM), Philadelphia, 2004.
+    \bibitem{morton2005} K. W. Morton e D. F. Mayers. \newblock \emph{Numerical Solution of Partial Differential Equations: An Introduction}. \newblock 2nd ed. Cambridge University Press, 2005.
+    \bibitem{holden2015} Helge Holden e Nils Henrik Risebro. \newblock \emph{Front Tracking for Hyperbolic Conservation Laws}. \newblock 2nd ed. Applied Mathematical Sciences. Springer-Verlag, Berlin Heidelberg, 2015.
 \end{thebibliography}
 
 

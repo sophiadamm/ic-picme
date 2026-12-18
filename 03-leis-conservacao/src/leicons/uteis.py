@@ -9,7 +9,7 @@ def _slug(texto: str) -> str:
 
 
 def resolver(metodo, prob, N: int, tf: float, cfl: float = 0.9):
-    """Executa o esquema numérico e devolve (x, u, stats)."""
+    """Executa o esquema numérico e devolve (x, u, dx)."""
     return metodo(prob, N=N, tf=tf, cfl=cfl)
 
 
@@ -58,22 +58,22 @@ def exportar_resumo_item_a(linhas: list[dict], N: int, tf: float, cfl: float, pa
 
     print(f"\n--- Resumo Item (a) | N = {N}, tf = {tf}, CFL = {cfl} ---")
     print(
-        f"{'Caso':<16} | {'Método':<8} | {'Passos':>6} | {'Erro L1':>10} | "
+        f"{'Caso':<16} | {'Método':<8} | {'Erro L1':>10} | "
         f"{'Erro L2':>10} | {'Erro Linf':>10} | {'|ΔMassa|':>10}"
     )
-    print("-" * 88)
+    print("-" * 79)
     for r in linhas:
         print(
-            f"{r['caso']:<16} | {r['metodo']:<8} | {r['passos']:>6d} | "
+            f"{r['caso']:<16} | {r['metodo']:<8} | "
             f"{r['L1']:>10.3e} | {r['L2']:>10.3e} | {r['Linf']:>10.3e} | {r['erro_massa']:>10.3e}"
         )
 
     caminho_csv = os.path.join(pasta_dados, "resumo_riemann_item_a.csv")
     with open(caminho_csv, "w", encoding="utf-8") as f:
-        f.write("caso,metodo,N,tf,cfl,passos,cpu_ms,L1,L2,Linf,massa_final,massa_esperada,erro_massa\n")
+        f.write("caso,metodo,N,tf,cfl,L1,L2,Linf,massa_final,massa_esperada,erro_massa\n")
         for r in linhas:
             f.write(
-                f"{r['caso']},{r['metodo']},{N},{tf},{cfl},{r['passos']},{r['cpu_ms']:.4f},"
+                f"{r['caso']},{r['metodo']},{N},{tf},{cfl},"
                 f"{r['L1']:.8e},{r['L2']:.8e},{r['Linf']:.8e},"
                 f"{r['massa_final']:.10f},{r['massa_esperada']:.10f},{r['erro_massa']:.8e}\n"
             )
@@ -82,13 +82,13 @@ def exportar_resumo_item_a(linhas: list[dict], N: int, tf: float, cfl: float, pa
     with open(caminho_tex, "w", encoding="utf-8") as f:
         f.write("\\begin{table}[H]\n")
         f.write("    \\centering\n")
-        f.write("    \\begin{tabular}{llccccc}\n")
+        f.write("    \\begin{tabular}{llcccc}\n")
         f.write("        \\toprule\n")
-        f.write("        Caso & Esquema & Passos & Erro $L^1$ & Erro $L^2$ & Erro $L^\\infty$ & $|\\Delta M|$ \\\\\n")
+        f.write("        Caso & Esquema & Erro $L^1$ & Erro $L^2$ & Erro $L^\\infty$ & $|\\Delta M|$ \\\\\n")
         f.write("        \\midrule\n")
         for r in linhas:
             f.write(
-                f"        {r['caso']} & {r['metodo']} & {r['passos']} & "
+                f"        {r['caso']} & {r['metodo']} & "
                 f"{r['L1']:.3e} & {r['L2']:.3e} & {r['Linf']:.3e} & {r['erro_massa']:.2e} \\\\\n"
             )
         f.write("        \\bottomrule\n")

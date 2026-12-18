@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from collections.abc import Callable
 import numpy as np
 
@@ -13,19 +13,46 @@ class Lei:
 burgers = Lei(f=lambda u: 0.5 * u**2, df=lambda u: u, nome="Burgers")
 
 @dataclass
-class Riemann:
-    """Problema de Riemann para lei de conservação escalar."""
+class PVI:
+    """Problema de valor inicial (Cauchy) para uma lei de conservação escalar 1D."""
     lei: Lei
+    dado_inicial: Callable[[np.ndarray], np.ndarray] | None = field(default=None, kw_only=True)
+    x_lim: tuple[float, float] = field(default=(-2.0, 2.0), kw_only=True)
+    bc: str = field(default="edge", kw_only=True)  # "edge" (ordem zero) ou "wrap" (periódica)
+    nome: str = field(default="", kw_only=True)
+    t_quebra: float | None = field(default=None, kw_only=True)
+
+    def u0(self, x: np.ndarray) -> np.ndarray:
+        """Avalia a condição inicial u(x, 0) = u_0(x) nos pontos da malha."""
+        if self.dado_inicial is None:
+            raise NotImplementedError("Condição inicial 'dado_inicial' não definida.")
+        x = np.asarray(x, dtype=float)
+        return np.asarray(self.dado_inicial(x), dtype=float)
+
+    def solucao_exata(self, x: np.ndarray, t: float) -> np.ndarray:
+        raise NotImplementedError(
+            f"Solução exata não implementada para o problema '{self.nome}'."
+        )
+
+    def fluxo_fronteira(self) -> tuple[float, float]:
+        """Retorna (f(u_esq), f(u_dir)) nas bordas do domínio para balanço de massa."""
+        if self.bc == "wrap":
+            return 0.0, 0.0
+        u_esq = self.u0(np.array([self.x_lim[0]]))[0]
+        u_dir = self.u0(np.array([self.x_lim[1]]))[0]
+        return float(self.lei.f(u_esq)), float(self.lei.f(u_dir))
+
+
+@dataclass
+class Riemann(PVI):
+    """Problema de Riemann para lei de conservação escalar."""
     uL: float
     uR: float
-    x0: float = 0.0  # Assumimos que essa é a localização da descontinuidade
-    x_lim: tuple[float, float] = (-2.0, 2.0)  # Limites do domínio espacial
-    nome: str = ""
+    x0: float = 0.0  # Localização da descontinuidade inicial
 
-    # Condição inicial u(x, 0) = u_0(x) avaliada nos pontos da malha
-    def u0(self, x: np.ndarray) -> np.ndarray:
-        x = np.asarray(x, dtype=float)
-        return np.where(x < self.x0, self.uL, self.uR)
+    def __post_init__(self):
+        if self.dado_inicial is None:
+            self.dado_inicial = lambda x: np.where(x < self.x0, self.uL, self.uR)
 
     def solucao_exata(self, x: np.ndarray, t: float) -> np.ndarray:
         if self.lei.nome != "Burgers":
@@ -45,5 +72,6 @@ class Riemann:
         # Caso 2: Rarefação (uL <= uR)
         xi = dx / t
         return np.clip(xi, self.uL, self.uR)
+
 
 

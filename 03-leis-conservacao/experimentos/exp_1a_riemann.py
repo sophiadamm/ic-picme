@@ -30,13 +30,15 @@ PASTA_TAB = os.path.join(PASTA_ITEM, "tabelas")
 PASTA_DADOS = os.path.join(PASTA_ITEM, "dados")
 
 # Casos padrões do Exercício 1, Item (a) — Burgers em [-2, 2]
-rarefacao_pura = Riemann(lei=burgers, uL=-1.0, uR=1.0, nome="Rarefação Pura")
+rarefacao_transonica = Riemann(lei=burgers, uL=-1.0, uR=1.0, nome="Rarefação Transônica")
 choque_puro = Riemann(lei=burgers, uL=1.5, uR=-0.5, nome="Choque Puro")
 ponto_sonico = Riemann(lei=burgers, uL=-1.0, uR=0.5, nome="Ponto Sônico")
+#rarefacao = Riemann(lei=burgers, uL=0.5, uR=1.5, nome="Rarefação")
 
 # Cada elemento é uma tupla (problema, zoom_xlim, nome_fig)
 CASOS_ITEM_A = [
-    (rarefacao_pura, (-0.8, 0.8), "ex1a_rarefacao_pura"),
+    #(rarefacao, (0, 0.8), "ex1a_rarefacao"),
+    (rarefacao_transonica, (-0.8, 0.8), "ex1a_rarefacao_transonica"),
     (choque_puro, (-0.3, 0.7), "ex1a_choque_puro"),
     (ponto_sonico, (-0.8, 0.6), "ex1a_ponto_sonico"),
 ]
@@ -50,8 +52,8 @@ def executar():
     linhas_resumo = []
 
     for prob, zoom_xlim, nome_fig in CASOS_ITEM_A:
-        x, u_lf, stats_lf = resolver(lax_friedrichs, prob, N=N_MALHA, tf=TF, cfl=CFL)
-        _, u_qlf, stats_qlf = resolver(lax_friedrichs_q, prob, N=N_MALHA, tf=TF, cfl=CFL)
+        x, u_lf, dx = resolver(lax_friedrichs, prob, N=N_MALHA, tf=TF, cfl=CFL)
+        _, u_qlf, _ = resolver(lax_friedrichs_q, prob, N=N_MALHA, tf=TF, cfl=CFL)
 
         # 1. Figuras individuais: intervalo completo e zoom
         plot_caso_riemann(
@@ -78,14 +80,12 @@ def executar():
         exportar_dados_perfil(prob, x, TF, u_lf, u_qlf, pasta_dados=PASTA_DADOS)
 
         # 3. Métricas de erro (L1, L2, Linf) e balanço de massa
-        for rotulo, u_num, st in [("LF", u_lf, stats_lf), ("Q-LF", u_qlf, stats_qlf)]:
-            erros = calcular_erros(prob, x, u_num, tf=TF, dx=st["dx"])
-            massa = calcular_balanco_massa(prob, x, u_num, tf=TF, dx=st["dx"])
+        for rotulo, u_num in [("LF", u_lf), ("Q-LF", u_qlf)]:
+            erros = calcular_erros(prob, x, u_num, tf=TF, dx=dx)
+            massa = calcular_balanco_massa(prob, x, u_num, tf=TF, dx=dx)
             linhas_resumo.append({
                 "caso": prob.nome,
                 "metodo": rotulo,
-                "passos": st["passos"],
-                "cpu_ms": st["runtime"] * 1000.0,
                 **erros,
                 **massa,
             })

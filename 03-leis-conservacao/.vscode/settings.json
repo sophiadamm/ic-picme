@@ -13,6 +13,32 @@
                 "-outdir=%OUTDIR%",
                 "%DOC%"
             ]
+        },
+        {
+            "name": "pdflatex",
+            "command": "pdflatex",
+            "args": [
+                "-synctex=1",
+                "-interaction=nonstopmode",
+                "-file-line-error",
+                "-shell-escape",
+                "%DOC%"
+            ]
+        }
+    ],
+    "latex-workshop.latex.recipes": [
+        {
+            "name": "latexmk (shell-escape)",
+            "tools": [
+                "latexmk"
+            ]
+        },
+        {
+            "name": "pdflatex -> pdflatex (shell-escape)",
+            "tools": [
+                "pdflatex",
+                "pdflatex"
+            ]
         }
     ],
     "files.exclude": {
@@ -29,4 +55,3 @@
         "**/__pycache__": true
     }
 }
-
