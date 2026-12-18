@@ -24,7 +24,7 @@ TF = 0.4
 N_MALHA = 100
 CFL = 0.9
 
-PASTA_ITEM = os.path.abspath(os.path.join(DIR_ATUAL, "..", "resultados", "item_a"))
+PASTA_ITEM = os.path.abspath(os.path.join(DIR_ATUAL, "..", "resultados", "item_1a"))
 PASTA_FIG = os.path.join(PASTA_ITEM, "figuras")
 PASTA_TAB = os.path.join(PASTA_ITEM, "tabelas")
 PASTA_DADOS = os.path.join(PASTA_ITEM, "dados")

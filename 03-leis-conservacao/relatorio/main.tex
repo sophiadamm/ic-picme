@@ -19,7 +19,7 @@
 \usepackage{tikz}
 \usepackage{subcaption}
 \usetikzlibrary{shapes,arrows.meta,positioning}
-\graphicspath{{../resultados/introducao/figuras/}{../resultados/item_a/figuras/}{../resultados/item_b/figuras/}{../resultados/item_c/figuras/}{../resultados/item_d/figuras/}}
+\graphicspath{{../resultados/introducao/figuras/}{../resultados/item_1a/figuras/}{../resultados/item_b/figuras/}{../resultados/item_c/figuras/}{../resultados/item_d/figuras/}}
 
 % Configuração do pacote Minted para códigos mais elegantes
 \usepackage{minted}
@@ -200,18 +200,20 @@ exigindo que as características entrem no choque, nunca emerjam dele. Isso desc
         \toprule
         Caso & $u_L$ & $u_R$ & Solução exata \\
         \midrule
-        Rarefação pura & $-1.0$ & $1.0$ & rarefação centrada, com ponto sônico ($u=0$) \\
+        Rarefação pura & $-1.0$ & $1.0$ & rarefação centrada, com ponto sônico ($u=0$) simétrico\\
         Choque puro & $1.5$ & $-0.5$ & choque com $s=0.5$ \\
-        Ponto sônico & $-1.0$ & $0.5$ & rarefação transônica \\
+        Ponto sônico & $-1.0$ & $0.5$ & rarefação transônica assimétrica \\
         \bottomrule
     \end{tabular}
     \caption{Problemas de Riemann considerados no Item a.}
     \label{tab:casos_riemann}
 \end{table}
 
-\input{../resultados/item_a/tabelas/resumo_riemann_item_a.tex}
+\input{../resultados/item_1a/tabelas/resumo_riemann_item_a.tex}
 
 \subsubsection{Rarefação pura}
+
+Para o primeiro caso, temos $u_L=-1<u_R=1$, de modo que a solução exata será onda de rarefação contínua que passa por $u=0$ em $x=0$.
 
 % \begin{itemize}
 %     \item \textbf{Configuração:} $u_L=-1<u_R=1$. As características divergem e formam um leque $u=x/t$ em $-t<x<t$.
@@ -219,20 +221,28 @@ exigindo que as características entrem no choque, nunca emerjam dele. Isso desc
 %     \item \textbf{Resultados:} o LF aproxima o leque com um perfil em degraus, difusivo nas quinas. No Q-LF, $\tilde a=0$ na interface central, a dissipação se anula e o dado inicial permanece estacionário: surge um choque de expansão (\emph{expansion shock}) em $x=0$, que viola a condição de entropia. Seu erro $L^1$ é 3,8 vezes maior que o do LF (Tabela~\ref{tab:resumo_riemann_item_a}, Figura~\ref{fig:rarefacao}).
 % \end{itemize}
 
-% \begin{figure}[H]
-%     \centering
-%     \begin{subfigure}[b]{0.49\textwidth}
-%         \includegraphics[width=\textwidth]{ex1a_rarefacao_transonica.png}
-%         \caption{Domínio completo.}
-%     \end{subfigure}
-%     \hfill
-%     \begin{subfigure}[b]{0.49\textwidth}
-%         \includegraphics[width=\textwidth]{ex1a_rarefacao_transonica_zoom.png}
-%         \caption{Detalhe da região da onda.}
-%     \end{subfigure}
-%     \caption{Rarefação pura ($u_L=-1$, $u_R=1$, $N=100$, $t=0.4$): solução exata e esquemas LF e Q-LF.}
-%     \label{fig:rarefacao}
-% \end{figure}
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_rarefacao_transonica.png}
+        \caption{Domínio completo.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_rarefacao_transonica_zoom.png}
+        \caption{Detalhe da região da onda.}
+    \end{subfigure}
+    \caption{Rarefação pura ($u_L=-1$, $u_R=1$, $N=100$, $t=0.4$): solução exata e esquemas LF e Q-LF.}
+    \label{fig:rarefacao}
+\end{figure}
+
+A Figura~\ref{fig:rarefacao} evidencia os seguintes efeitos.
+
+\paragraph{LF: perfil em degraus e quinas arredondadas.} O LF acompanha razoavelmente a rarefação exata, mas o perfil numérico não é a reta $u=x/t$: aparece como uma escada de patamares com duas células de largura. Isso decorre do desacoplamento par/ímpar de~\eqref{eq:lf}: ao adotar $Q_{j+1/2}=\Delta x/\Delta t$, o termo $U_j^n$ se cancela e $U_j^{n+1}$ depende apenas de $U_{j-1}^n$ e $U_{j+1}^n$. As células de índice par e ímpar evoluem, então, como duas simulações independentes, que só se aproximam pela dissipação, e cada patamar corresponde a um par de células que ainda não se uniformizou. \emph{(Figura ilustrando o desacoplamento: a preparar.)} Além disso, as quinas em $x=\pm 0{,}4$ aparecem suavizadas: a solução numérica deixa $u=-1$ antes de $x=-0{,}4$ e atinge $u=1$ só após $x=0{,}4$. Esse espalhamento é o efeito da viscosidade artificial global e uniforme do LF, que, como discutido na Q-forma, é a máxima admissível e age sobre todo o domínio, inclusive onde a solução é suave. Como o fluxo é conservativo, o espalhamento é simétrico e não afeta a posição do ponto sônico, que o LF reproduz bem (a curva atravessa $(0,0)$).
+
+\paragraph{Q-LF: dado inicial estacionário (choque de expansão).} O Q-LF mantém a descontinuidade inicial em $x=0$ praticamente intacta: o resultado é um salto de $-1$ a $1$ estacionário, em vez do leque. Isso ocorre porque, na interface central, a velocidade de Roe~\eqref{eq:roe} é $\tilde a=\frac{f(1)-f(-1)}{2}=0$, de modo que a dissipação em~\eqref{eq:qlf} se anula. Como $f(-1)=f(1)=\tfrac12$, o fluxo numérico é o mesmo nas duas interfaces vizinhas ao salto e nada se altera. Nas demais interfaces os estados são iguais e a solução permanece constante. O esquema não é ``errado'' no sentido fraco: o salto estacionário satisfaz~\eqref{eq:rankine_hugoniot} com $s=0$, e a conservação garante que o limite seja uma solução fraca (Teorema de Lax--Wendroff). Contudo, trata-se de um choque de expansão, que viola a condição de entropia de Lax ($f'(u_L)=-1<s=0<f'(u_R)=1$), pois as características divergem a partir dele. Esse é o limite do piso $Q=|\tilde a|$: sem dissipação adicional no ponto sônico, o esquema não seleciona a solução de entropia.
+
+\paragraph{Métricas.} Na Tabela~\ref{tab:resumo_riemann_item_a} (linhas \emph{Rarefação Transônica}), o LF apresenta erro $L^1=1{,}05\times10^{-1}$, enquanto o Q-LF chega a $4{,}00\times10^{-1}$, cerca de 3,8 vezes maior. Esse valor é consistente com a geometria do problema: a área entre o degrau e o leque exato são dois triângulos de área $\tfrac12\cdot0{,}4\cdot1=0{,}2$ cada, totalizando exatamente $0{,}4$, ou seja, o Q-LF não corrige nada do erro inicial. O erro $L^\infty=0{,}95$ é quase todo o salto inicial (o erro máximo ocorre numa célula vizinha a $x=0$, onde o valor exato é pequeno mas o numérico vale $\pm1$), contra $0{,}23$ do LF, e o $L^2$ acompanha a mesma razão (cerca de 4,2), indicando que o erro do Q-LF é grande e concentrado. No LF, os erros menores vêm somente do espalhamento e dos degraus. Quanto à conservação, $|\Delta M|$ é nulo ou da ordem de $10^{-17}$ (arredondamento) para ambos, como garantido por~\eqref{eq:metodo_conservativo}: o Q-LF é tão conservativo quanto o LF e mesmo assim converge à solução errada, ilustrando que conservação e consistência não bastam para garantir a solução de entropia.
 
 \subsubsection{Choque puro}
 % \begin{itemize}
@@ -241,20 +251,28 @@ exigindo que as características entrem no choque, nunca emerjam dele. Isso desc
 %     \item \textbf{Resultados:} ambos os esquemas posicionam o choque corretamente, como esperado de métodos conservativos. O Q-LF o resolve com menos células de transição e erro $L^1$ cerca de 5,5 vezes menor (Tabela~\ref{tab:resumo_riemann_item_a}), enquanto o LF é mais difusivo (Figura~\ref{fig:choque}).
 % \end{itemize}
 
-% \begin{figure}[H]
-%     \centering
-%     \begin{subfigure}[b]{0.49\textwidth}
-%         \includegraphics[width=\textwidth]{ex1a_choque_puro.png}
-%         \caption{Domínio completo.}
-%     \end{subfigure}
-%     \hfill
-%     \begin{subfigure}[b]{0.49\textwidth}
-%         \includegraphics[width=\textwidth]{ex1a_choque_puro_zoom.png}
-%         \caption{Detalhe da região do choque.}
-%     \end{subfigure}
-%     \caption{Choque puro ($u_L=1.5$, $u_R=-0.5$, $N=100$, $t=0.4$): solução exata e esquemas LF e Q-LF.}
-%     \label{fig:choque}
-% \end{figure}
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_choque_puro.png}
+        \caption{Domínio completo.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_choque_puro_zoom.png}
+        \caption{Detalhe da região do choque.}
+    \end{subfigure}
+    \caption{Choque puro ($u_L=1.5$, $u_R=-0.5$, $N=100$, $t=0.4$): solução exata e esquemas LF e Q-LF.}
+    \label{fig:choque}
+\end{figure}
+
+Na Figura~\ref{fig:choque}, notamos:
+
+\paragraph{Posição correta do choque.} Ambos os esquemas colocam o centro da transição em $x_s=0{,}2$, a posição prevista por~\eqref{eq:choque_burgers} ($s=0{,}5$, $t=0{,}4$). É a consequência esperada de métodos conservativos (Teorema de Lax--Wendroff): o balanço discreto reproduz Rankine--Hugoniot, sem erro de fase.
+
+\paragraph{Espalhamento do choque e degraus do LF.} O choque exato é uma descontinuidade, mas ambos os esquemas a representam como uma transição suave por algumas células, efeito da difusão numérica. O LF a espalha por cerca de seis células, e novamente aparecem patamares de duas células (aqui em torno de $u\approx1$ e $u\approx0$), manifestação do desacoplamento par/ímpar já discutido. O Q-LF concentra a transição em cerca de duas ou três células, sem oscilações. A diferença vem da dissipação: no LF ela vale $\Delta x/\Delta t=\max|f'|/\mathrm{CFL}\approx1{,}67$, enquanto no Q-LF vale $|\tilde a|=\frac{u_L+u_R}{2}=0{,}5$ na interface do choque, cerca de 3,3 vezes menos. Como as características entram no choque, não há o problema do ponto sônico e o Q-LF tem todas as vantagens da dissipação adaptativa.
+
+\paragraph{Métricas.} Na Tabela~\ref{tab:resumo_riemann_item_a} (linhas \emph{Choque Puro}), o Q-LF é melhor em todas as normas: $L^1=1{,}55\times10^{-2}$ contra $8{,}49\times10^{-2}$ do LF (razão de 5,5), $L^2$ 3,6 vezes menor e $L^\infty$ 2,5 vezes menor. A razão é maior em $L^1$, que mede a área do erro e, portanto, a largura da transição (cerca de 5,5 vezes mais estreita no Q-LF), e menor em $L^\infty$, pois em ambos os esquemas há uma célula próxima da descontinuidade com valor intermediário, e o erro pontual máximo não vai a zero com a presença do choque, como previsto na seção de métricas. Todos os erros de massa são nulos, confirmando a conservação, e é por ela que a velocidade do choque está correta mesmo com o espalhamento.
 
 \subsubsection{Ponto sônico}
 % \begin{itemize}
@@ -263,20 +281,28 @@ exigindo que as características entrem no choque, nunca emerjam dele. Isso desc
 %     \item \textbf{Resultados:} o LF é mais preciso (erro $L^1$ de $9.1\times10^{-2}$, contra $1.2\times10^{-1}$ do Q-LF). O Q-LF representa mal a rarefação perto do ponto sônico: forma um salto entre $u\approx-0.5$ e $u=0.5$ em $x\approx0$ (um choque de expansão parcial, pois a velocidade de Roe $\tilde a=-0.25$ da descontinuidade inicial torna o salto quase estacionário) e tem erro $L^\infty$ duas vezes maior (Figura~\ref{fig:sonico}). Em todos os casos o erro de massa é da ordem de $10^{-16}$ ou nulo, como garantido pela forma conservativa.
 % \end{itemize}
 
-% \begin{figure}[H]
-%     \centering
-%     \begin{subfigure}[b]{0.49\textwidth}
-%         \includegraphics[width=\textwidth]{ex1a_ponto_sonico.png}
-%         \caption{Domínio completo.}
-%     \end{subfigure}
-%     \hfill
-%     \begin{subfigure}[b]{0.49\textwidth}
-%         \includegraphics[width=\textwidth]{ex1a_ponto_sonico_zoom.png}
-%         \caption{Detalhe da região do ponto sônico.}
-%     \end{subfigure}
-%     \caption{Rarefação transônica ($u_L=-1$, $u_R=0.5$, $N=100$, $t=0.4$): solução exata e esquemas LF e Q-LF.}
-%     \label{fig:sonico}
-% \end{figure}
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_ponto_sonico.png}
+        \caption{Domínio completo.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_ponto_sonico_zoom.png}
+        \caption{Detalhe da região do ponto sônico.}
+    \end{subfigure}
+    \caption{Rarefação transônica ($u_L=-1$, $u_R=0.5$, $N=100$, $t=0.4$): solução exata e esquemas LF e Q-LF.}
+    \label{fig:sonico}
+\end{figure}
+
+Na Figura~\ref{fig:sonico}, observamos:
+
+\paragraph{LF.} O comportamento é o mesmo da rarefação pura: acompanha o leque ($-t<x<0{,}5t$, isto é, $-0{,}4<x<0{,}2$) com patamares de duas células e quinas arredondadas. O ponto sônico é atravessado de forma contínua.
+
+\paragraph{Q-LF: choque de expansão parcial.} O Q-LF reproduz razoavelmente o trecho à esquerda ($u<-0{,}5$), mas, próximo de $x=0$, forma um salto de $u\approx-0{,}5$ a $u=0{,}5$, em vez de passar continuamente por $u=0$. O mecanismo é o mesmo da rarefação pura, em versão parcial: a velocidade de Roe da descontinuidade inicial é $\tilde a=\frac{-1+0{,}5}{2}=-0{,}25\neq0$, então o esquema dissipa e o salto inicial consegue se espalhar à esquerda (daí a rampa entre $-1$ e $-0{,}5$). Porém, ao se espalhar, forma-se um salto entre $-0{,}5$ e $0{,}5$, cuja velocidade de Roe é $\tilde a=0$. A dissipação se anula nessa interface e o salto fica preso, estacionário, como na rarefação pura. O ponto sônico, onde $f'(u)=0$, é onde o piso $|\tilde a|$ da Q-forma falha, e o resultado viola a condição de entropia.
+
+\paragraph{Métricas.} Na Tabela~\ref{tab:resumo_riemann_item_a} (linhas \emph{Ponto Sônico}), o LF é mais preciso, mas por margem menor que na rarefação pura: $L^1=9{,}1\times10^{-2}$ contra $1{,}16\times10^{-1}$ (razão de 1,3). A razão é pequena porque o Q-LF só falha parcialmente e, fora do salto, acompanha o leque com menos espalhamento que o LF. Por outro lado, o erro $L^\infty$ do Q-LF ($0{,}45$) é o dobro do LF ($0{,}23$), e o $L^2$ é 1,7 vezes maior. Esses dois, mais sensíveis a erros concentrados, revelam o salto de $u=-0{,}5$ a $u=0{,}5$ no ponto sônico, que a norma $L^1$ dilui por ser uma medida de área. Em todos os casos o erro de massa é nulo, mantendo a conservação mesmo com a solução fisicamente incorreta.
 
 \subsection{Item b -- Dados Iniciais Suaves}
 \subsection{Item c -- Estudo Refinamento da Malha}
