@@ -48,10 +48,10 @@ exponencial = PVI(
 )
 
 # Cada elemento é uma tupla (problema, tempos_evolucao, zoom_xlim, nome_fig),
-# onde tempos_evolucao = (t_pre_quebra, t_quebra, t_pos_choque)
+# onde tempos_evolucao = (t_pre_quebra, t_quebra, t_decaimento, t_pos_decaimento)
 CASOS_ITEM_B = [
-    (seno, (0.5, seno.t_quebra, 1.5), (2.3, 4.0), "ex1b_seno"),
-    (exponencial, (0.2, exponencial.t_quebra, 1.0), (2.8, 4.4), "ex1b_exponencial"),
+    (seno, (0.5, seno.t_quebra, seno.t_decaimento, 3.0), (2.3, 4.0), "ex1b_seno"),
+    (exponencial, (0.2, exponencial.t_quebra, exponencial.t_decaimento, 1.0), (2.8, 4.4), "ex1b_exponencial"),
 ]
 # ---------------------------------------------------------------------------
 

@@ -291,25 +291,36 @@ def plot_evolucao_suave(
     N: int,
     caminho: str | Path,
 ):
-    """Plota painéis lado a lado evidenciando a transição suave -> wave breaking -> choque."""
+    """Plota painéis evidenciando a transição suave -> wave breaking -> limite do decaimento -> pós-decaimento."""
     n_paineis = len(instantaneos)
-    fig, axes = plt.subplots(1, n_paineis, figsize=(4.5 * n_paineis, 4.2), sharey=True)
-    if n_paineis == 1:
-        axes = [axes]
+    if n_paineis == 4:
+        fig, axes_2d = plt.subplots(2, 2, figsize=(10.6, 7.6), sharey=True)
+        axes = axes_2d.ravel()
+    else:
+        fig, axes_raw = plt.subplots(1, n_paineis, figsize=(4.5 * n_paineis, 4.2), sharey=True)
+        axes = [axes_raw] if n_paineis == 1 else list(axes_raw)
+
+    tb = getattr(prob, "t_quebra", None)
+    td = getattr(prob, "t_decaimento", None)
+
+    def _rel(val: float) -> str:
+        return "=" if np.isclose(val, round(val, 2), atol=1e-9) else "\\approx"
 
     for idx, (ax, (t_inst, x, u_lf, u_qlf)) in enumerate(zip(axes, instantaneos)):
-        if prob.t_quebra is not None:
-            if np.isclose(t_inst, prob.t_quebra, rtol=1e-2, atol=1e-3):
-                eh_exato = np.isclose(t_inst, round(t_inst, 2), atol=1e-9)
-                rel = "=" if eh_exato else "\\approx"
-                estagio = f"Wave breaking ($t = t_b {rel} {t_inst:.3g}$)"
-            elif t_inst < prob.t_quebra:
-                estagio = f"Pré-quebra ($t = {t_inst:.3g} < t_b$)"
-            else:
-                estagio = f"Pós-choque ($t = {t_inst:.3g} > t_b$)"
+        if tb is not None and np.isclose(t_inst, tb, rtol=1e-2, atol=1e-3):
+            estagio = f"2. Wave breaking ($t = t_b {_rel(t_inst)} {t_inst:.3g}$)"
+        elif td is not None and np.isclose(t_inst, td, rtol=1e-2, atol=1e-3):
+            estagio = f"3. Limite antes do decaimento ($t = t_d {_rel(t_inst)} {t_inst:.3g}$)"
+        elif tb is not None and t_inst < tb:
+            estagio = f"1. Pré-quebra ($t = {t_inst:.3g} < t_b$)"
+        elif td is not None and t_inst > td:
+            estagio = f"4. Pós-decaimento ($t = {t_inst:.3g} > t_d$)"
+        elif tb is not None:
+            estagio = f"Pós-choque ($t = {t_inst:.3g} > t_b$)"
         else:
             estagio = f"$t = {t_inst:.3g}$"
 
+        mostrar_ylabel = (idx % 2 == 0) if n_paineis == 4 else (idx == 0)
         _desenhar_suave(
             ax,
             prob,
@@ -321,31 +332,44 @@ def plot_evolucao_suave(
             titulo=estagio,
             mostrar_inicial=True,
             anotar_ondas=False,
-            mostrar_ylabel=(idx == 0),
+            mostrar_ylabel=mostrar_ylabel,
             loc_legenda=None,
             densidade=18,
         )
 
     handles, labels = axes[0].get_legend_handles_labels()
-    if prob.t_quebra is not None:
-        rel_tb = "=" if np.isclose(prob.t_quebra, round(prob.t_quebra, 2), atol=1e-9) else "\\approx"
-        info_tb = f", $t_b {rel_tb} {prob.t_quebra:.3g}$"
-    else:
-        info_tb = ""
+    info_tempos = ""
+    if tb is not None:
+        info_tempos += f", $t_b {_rel(tb)} {tb:.3g}$"
+    if td is not None:
+        info_tempos += f", $t_d {_rel(td)} {td:.3g}$"
+
     fig.suptitle(
-        f"{prob.nome} — Transição até o Wave Breaking e Formação de Choque ($N={N}${info_tb})",
-        fontsize=12,
-        y=1.00,
+        f"{prob.nome} — Evolução em 4 Fases ($N={N}${info_tempos})",
+        fontsize=12.5,
+        y=0.99,
     )
-    fig.legend(
-        handles,
-        labels,
-        loc="upper center",
-        bbox_to_anchor=(0.5, 0.94),
-        ncol=len(labels),
-        fontsize=9.2,
-        frameon=True,
-    )
-    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.87))
+    if n_paineis == 4:
+        fig.legend(
+            handles,
+            labels,
+            loc="upper center",
+            bbox_to_anchor=(0.5, 0.945),
+            ncol=len(labels),
+            fontsize=9.5,
+            frameon=True,
+        )
+        fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.90))
+    else:
+        fig.legend(
+            handles,
+            labels,
+            loc="upper center",
+            bbox_to_anchor=(0.5, 0.94),
+            ncol=len(labels),
+            fontsize=9.2,
+            frameon=True,
+        )
+        fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.87))
 
     _salvar(fig, caminho)

@@ -21,10 +21,13 @@ class PVI:
     bc: str = field(default="edge", kw_only=True)  # "edge" (ordem zero) ou "wrap" (periódica)
     nome: str = field(default="", kw_only=True)
     t_quebra: float | None = field(default=None, kw_only=True)
+    t_decaimento: float | None = field(default=None, kw_only=True)
 
     def __post_init__(self):
         if self.t_quebra is None and self.dado_inicial is not None:
             self.t_quebra = self.calcular_tempo_quebra()
+        if self.t_decaimento is None and self.dado_inicial is not None:
+            self.t_decaimento = self.calcular_tempo_decaimento()
 
     def u0(self, x: np.ndarray) -> np.ndarray:
         """Avalia a condição inicial u(x, 0) = u_0(x) nos pontos da malha."""
@@ -89,6 +92,107 @@ class PVI:
             return None
 
         return float(-1.0 / min_deriv)
+
+    def calcular_tempo_decaimento(self) -> float | None:
+        """Calcula o instante t_d em que o choque alcança a característica de amplitude máxima
+        (início do decaimento de max |u(x,t)|) para Burgers via condição de Hopf-Lax:
+            t_d^+ = inf_{a > a_max} (a - a_max)^2 / (2 * int_{a_max}^a (u_0(a_max) - u_0(s)) ds)
+        e expressão simétrica para o mínimo global negativo.
+        """
+        if self.lei.nome != "Burgers" or self.t_quebra is None:
+            return None
+
+        xL, xR = self.x_lim
+        largura = xR - xL
+        n_grade = 4000
+        xs = np.linspace(xL, xR, n_grade + 1)
+        dx = largura / n_grade
+        vals = self.u0(xs)
+
+        u_max = float(np.max(vals))
+        u_min = float(np.min(vals))
+        amp = max(abs(u_max), abs(u_min))
+        if amp <= 1e-12:
+            return None
+
+        razao_aurea = 0.5 * (np.sqrt(5.0) - 1.0)
+
+        def _refinar_extremo(k_idx: int, sinal: float) -> tuple[float, float]:
+            """Refina o ponto de máximo (sinal=+1) ou mínimo (sinal=-1) por seção áurea."""
+            a = max(xL, float(xs[k_idx]) - 2.0 * dx)
+            b = min(xR, float(xs[k_idx]) + 2.0 * dx)
+            c = b - razao_aurea * (b - a)
+            d = a + razao_aurea * (b - a)
+            fc = sinal * float(self._u0_estendido(np.array([c]))[0])
+            fd = sinal * float(self._u0_estendido(np.array([d]))[0])
+            for _ in range(45):
+                if fc > fd:
+                    b, d, fd = d, c, fc
+                    c = b - razao_aurea * (b - a)
+                    fc = sinal * float(self._u0_estendido(np.array([c]))[0])
+                else:
+                    a, c, fc = c, d, fd
+                    d = a + razao_aurea * (b - a)
+                    fd = sinal * float(self._u0_estendido(np.array([d]))[0])
+            x_ext = 0.5 * (a + b)
+            u_ext = float(self._u0_estendido(np.array([x_ext]))[0])
+            return x_ext, u_ext
+
+        def _buscar_td(a_ext: float, u_ext: float, direcao: float) -> float | None:
+            """Minimiza y^2 / (2 * int_0^y direcao*(u_ext - u0(a_ext + direcao*s)) ds) para y > 0."""
+            n_sub = 8000
+            y_max = largura
+            ys = np.linspace(0.0, y_max, n_sub + 1)
+            dy = y_max / n_sub
+            ym = 0.5 * (ys[:-1] + ys[1:])
+            h = 0.5 * dy
+            raiz = np.sqrt(3.0 / 5.0)
+
+            def integrando(y_arr: np.ndarray) -> np.ndarray:
+                return direcao * (u_ext - self._u0_estendido(a_ext + direcao * y_arr))
+
+            d_int = h * (
+                (5.0 / 9.0) * integrando(ym - raiz * h)
+                + (8.0 / 9.0) * integrando(ym)
+                + (5.0 / 9.0) * integrando(ym + raiz * h)
+            )
+            integral = np.concatenate(([0.0], np.cumsum(d_int)))
+
+            # Ignora y = 0 e regiões onde o integrando é praticamente nulo
+            validos = (ys > 1e-9) & (integral > 1e-14)
+            if not np.any(validos):
+                return None
+
+            razoes = np.full_like(ys, np.inf)
+            razoes[validos] = (ys[validos] ** 2) / (2.0 * integral[validos])
+            k_min = int(np.argmin(razoes))
+            if not np.isfinite(razoes[k_min]):
+                return None
+
+            # Refinamento parabólico local em torno de k_min (se interior)
+            if 0 < k_min < n_sub and np.all(np.isfinite(razoes[k_min - 1 : k_min + 2])):
+                y0, y1, y2 = razoes[k_min - 1], razoes[k_min], razoes[k_min + 1]
+                denom = y0 - 2.0 * y1 + y2
+                if denom > 1e-15:
+                    delta = 0.5 * (y0 - y2) / denom
+                    return float(y1 - 0.25 * (y0 - y2) * delta)
+
+            return float(razoes[k_min])
+
+        candidatos: list[float] = []
+        if abs(u_max) >= amp * (1.0 - 1e-6) and u_max > u_min + 1e-12:
+            a_max, u_max_ref = _refinar_extremo(int(np.argmax(vals)), +1.0)
+            td_pos = _buscar_td(a_max, u_max_ref, +1.0)
+            if td_pos is not None:
+                candidatos.append(td_pos)
+
+        if abs(u_min) >= amp * (1.0 - 1e-6) and u_max > u_min + 1e-12:
+            a_min, u_min_ref = _refinar_extremo(int(np.argmin(vals)), -1.0)
+            td_neg = _buscar_td(a_min, u_min_ref, -1.0)
+            if td_neg is not None:
+                candidatos.append(td_neg)
+
+        return float(min(candidatos)) if candidatos else None
 
     def solucao_exata(self, x: np.ndarray, t: float) -> np.ndarray:
         """Solução de entropia exata para Burgers via transformada de abertura (Hopf-Lax)
