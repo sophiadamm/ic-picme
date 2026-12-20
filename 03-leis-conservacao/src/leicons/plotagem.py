@@ -373,3 +373,262 @@ def plot_evolucao_suave(
         fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.87))
 
     _salvar(fig, caminho)
+
+
+def plot_painel_refinamento(
+    colunas: list[dict],
+    malhas_painel: tuple[int, int],
+    caminho: str | Path,
+):
+    """Plota painel comparativo 2xN_casos com zoom fixo por coluna (ex.: N=100 em cima e N=1000 em baixo).
+
+    Cada item de `colunas` deve conter:
+        - "prob": instância de Riemann ou PVI
+        - "tf": instante avaliado
+        - "zoom_xlim": tupla (x_min, x_max) fixa para todas as malhas daquele problema
+        - "titulo_curto": rótulo compacto da coluna
+        - "perfis": dict {N: (x, u_lf, u_qlf)}
+    """
+    n_linhas = len(malhas_painel)
+    n_cols = len(colunas)
+    fig, axes = plt.subplots(
+        n_linhas,
+        n_cols,
+        figsize=(14.2, 5.9),
+        sharex="col",
+        squeeze=False,
+    )
+
+    estilo_lf_painel = {**ESTILO["lf"], "lw": 1.25, "ms": 2.9}
+    estilo_qlf_painel = {**ESTILO["qlf"], "lw": 1.35, "ms": 2.8}
+    estilo_ex_painel = {**ESTILO["exata"], "lw": 1.65}
+
+    tem_ponto_sonico = False
+    tem_frente = False
+
+    for col_idx, item in enumerate(colunas):
+        prob = item["prob"]
+        tf = item["tf"]
+        xlim = item["zoom_xlim"]
+        x_fino = np.linspace(xlim[0], xlim[1], 1200)
+        u_ex = prob.solucao_exata(x_fino, tf)
+
+        u_min, u_max = _limites_u(prob)
+        margem = 0.16 * max(0.8, u_max - u_min)
+        eh_riemann = hasattr(prob, "uL") and hasattr(prob, "uR")
+
+        for row_idx, N in enumerate(malhas_painel):
+            ax = axes[row_idx, col_idx]
+            x, u_lf, u_qlf = item["perfis"][N]
+
+            ax.plot(x_fino, u_ex, label="solução exata", **estilo_ex_painel)
+
+            visiveis = int(np.sum((x >= xlim[0]) & (x <= xlim[1])))
+            passo = 1 if visiveis <= 32 else _passo_marcadores(x, xlim, densidade=15)
+            offset_q = 0 if passo == 1 else (passo // 2)
+
+            ax.plot(
+                x,
+                u_lf,
+                markevery=(0, passo),
+                label="Lax-Friedrichs (LF)",
+                **estilo_lf_painel,
+            )
+            ax.plot(
+                x,
+                u_qlf,
+                markevery=(offset_q, passo),
+                label="Q-Forma (Q-LF)",
+                **estilo_qlf_painel,
+            )
+
+            # Anotações discretas das ondas/frentes para guiar a comparação visual entre malhas
+            if eh_riemann:
+                if prob.uL > prob.uR:
+                    xs = prob.x0 + 0.5 * (prob.uL + prob.uR) * tf
+                    ax.axvline(xs, color="#2ca02c", linestyle=":", lw=1.2, zorder=1)
+                    tem_frente = True
+                else:
+                    ax.axvline(prob.x0 + prob.uL * tf, color="#2ca02c", linestyle=":", lw=1.1, alpha=0.85, zorder=1)
+                    ax.axvline(prob.x0 + prob.uR * tf, color="#2ca02c", linestyle=":", lw=1.1, alpha=0.85, zorder=1)
+                    tem_frente = True
+                    if prob.uL < 0.0 < prob.uR:
+                        ax.plot(
+                            prob.x0,
+                            0.0,
+                            marker="D",
+                            linestyle="None",
+                            color="#ff7f0e",
+                            mec="black",
+                            ms=4.6,
+                            zorder=5,
+                        )
+                        tem_ponto_sonico = True
+            elif getattr(prob, "t_quebra", None) is not None and tf >= prob.t_quebra - 1e-9:
+                idx_f = int(np.argmin(np.diff(u_ex)))
+                x_onda = 0.5 * (x_fino[idx_f] + x_fino[idx_f + 1])
+                if xlim[0] <= x_onda <= xlim[1]:
+                    ax.axvline(x_onda, color="#2ca02c", linestyle=":", lw=1.2, zorder=1)
+                    tem_frente = True
+
+            ax.axhline(0.0, color="gray", lw=0.6, alpha=0.55, zorder=0)
+            ax.set_xlim(*xlim)
+            ax.set_ylim(u_min - margem, u_max + margem)
+            ax.xaxis.set_major_locator(plt.MaxNLocator(4))
+            ax.yaxis.set_major_locator(plt.MaxNLocator(5))
+            ax.tick_params(labelsize=9.5)
+
+            if row_idx == 0:
+                ax.set_title(item["titulo_curto"], fontsize=10.8, pad=7)
+            if row_idx == n_linhas - 1:
+                ax.set_xlabel(f"$x \\in [{xlim[0]:g},\\, {xlim[1]:g}]$", fontsize=10.0)
+            if col_idx == 0:
+                ax.set_ylabel(f"$\\mathbf{{N = {N}}}$\n$u(x, t)$", fontsize=10.5)
+
+            # Selo discreto identificando N em canto livre da curva
+            canto_inferior = float(u_ex[0]) > 0.5 * (u_min + u_max)
+            y_selo = 0.08 if canto_inferior else 0.92
+            va_selo = "bottom" if canto_inferior else "top"
+            ax.text(
+                0.04,
+                y_selo,
+                f"$N={N}$",
+                transform=ax.transAxes,
+                va=va_selo,
+                ha="left",
+                fontsize=8.8,
+                bbox={"boxstyle": "round,pad=0.18", "facecolor": "white", "edgecolor": "#cccccc", "alpha": 0.88},
+            )
+
+    from matplotlib.lines import Line2D
+
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    if tem_frente:
+        handles.append(Line2D([0], [0], color="#2ca02c", linestyle=":", lw=1.3))
+        labels.append("frente / bordas do leque")
+    if tem_ponto_sonico:
+        handles.append(
+            Line2D([0], [0], marker="D", linestyle="None", color="#ff7f0e", mec="black", ms=5.0)
+        )
+        labels.append("ponto sônico ($u=0$)")
+
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.00),
+        ncol=len(labels),
+        fontsize=10.2,
+        frameon=True,
+    )
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.92), w_pad=0.7, h_pad=0.8)
+    _salvar(fig, caminho)
+
+
+def plot_convergencia_refinamento(
+    linhas_resumo: list[dict],
+    ordem_casos: list[tuple[str, str]],
+    malhas: list[int],
+    caminho: str | Path,
+):
+    """Plota curvas log-log dos erros L1, L2 e Linf em função de N para os 5 experimentos."""
+    fig, axes_2d = plt.subplots(2, 3, figsize=(12.6, 7.2))
+    axes = axes_2d.ravel()
+
+    estilos_norma = {
+        "L1": {"linestyle": "-", "lw": 1.8, "alpha": 1.0},
+        "L2": {"linestyle": "--", "lw": 1.35, "alpha": 0.88},
+        "Linf": {"linestyle": ":", "lw": 1.35, "alpha": 0.82},
+    }
+    cores_metodo = {
+        "LF": {"color": ESTILO["lf"]["color"], "marker": "o", "ms": 4.8},
+        "Q-LF": {"color": ESTILO["qlf"]["color"], "marker": "s", "ms": 4.5},
+    }
+
+    n_arr = np.asarray(malhas, dtype=float)
+
+    for idx, (nome_caso, titulo_painel) in enumerate(ordem_casos):
+        ax = axes[idx]
+        vals_l1 = []
+
+        for metodo in ("LF", "Q-LF"):
+            registros = [
+                r for r in linhas_resumo if r["caso"] == nome_caso and r["metodo"] == metodo
+            ]
+            registros.sort(key=lambda r: r["N"])
+            ns = np.array([r["N"] for r in registros], dtype=float)
+
+            for norma in ("L1", "L2", "Linf"):
+                ys = np.array([r[norma] for r in registros], dtype=float)
+                if norma == "L1":
+                    vals_l1.extend(ys)
+                ax.loglog(
+                    ns,
+                    ys,
+                    color=cores_metodo[metodo]["color"],
+                    marker=cores_metodo[metodo]["marker"],
+                    ms=cores_metodo[metodo]["ms"] if norma == "L1" else 3.4,
+                    **estilos_norma[norma],
+                )
+
+        # Retas de referência O(N^-1) e O(N^-1/2) ancoradas na escala do subgráfico
+        if vals_l1:
+            y_base = min(vals_l1) * 0.72
+            ref_1 = y_base * (n_arr[-1] / n_arr) ** 1.0
+            y_top = max(vals_l1) * 1.35
+            ref_meio = y_top * (n_arr[0] / n_arr) ** 0.5
+            ax.loglog(n_arr, ref_1, color="#555555", linestyle=(0, (5, 3)), lw=1.0, alpha=0.65, zorder=1)
+            ax.loglog(n_arr, ref_meio, color="#888888", linestyle=(0, (2, 2)), lw=1.0, alpha=0.65, zorder=1)
+
+        ax.set_title(titulo_painel, fontsize=10.8)
+        ax.set_xlim(malhas[0] * 0.88, malhas[-1] * 1.14)
+        ax.set_xticks(malhas)
+        ax.set_xticklabels([str(n) for n in malhas], fontsize=8.8)
+        # Evita colisão horizontal entre os rótulos próximos 800 e 1000 em escala log
+        rotulos_x = ax.get_xticklabels()
+        if len(rotulos_x) >= 2 and malhas[-1] / malhas[-2] < 1.35:
+            rotulos_x[-2].set_horizontalalignment("right")
+            rotulos_x[-1].set_horizontalalignment("left")
+        ax.xaxis.set_minor_formatter(plt.NullFormatter())
+        ax.yaxis.set_minor_formatter(plt.NullFormatter())
+        # Garante ao menos duas marcas principais legíveis no eixo y logarítmico
+        ymin_ax, ymax_ax = ax.get_ylim()
+        if np.log10(ymax_ax / ymin_ax) < 1.7:
+            from matplotlib.ticker import LogLocator, FuncFormatter
+            ax.yaxis.set_major_locator(LogLocator(base=10.0, subs=(1.0, 2.0, 5.0)))
+            ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.grid(True, which="both", alpha=0.28)
+        if idx >= 3:
+            ax.set_xlabel("Número de células $N$", fontsize=10.3)
+        else:
+            ax.set_xlabel("$N$", fontsize=9.8)
+        if idx % 3 == 0:
+            ax.set_ylabel("Erro discreto", fontsize=10.5)
+
+    # 6º painel dedicado à legenda estruturada (esquemas, normas e inclinações de referência)
+    ax_leg = axes[5]
+    ax_leg.axis("off")
+    from matplotlib.lines import Line2D
+
+    itens_legenda = [
+        Line2D([0], [0], color=cores_metodo["LF"]["color"], marker="o", lw=1.8, ms=5.5, label="Lax-Friedrichs (LF)"),
+        Line2D([0], [0], color=cores_metodo["Q-LF"]["color"], marker="s", lw=1.8, ms=5.2, label="Q-Forma (Q-LF)"),
+        Line2D([0], [0], color="none", label=""),
+        Line2D([0], [0], color="#222222", linestyle="-", lw=1.8, label="Norma $L^1$ (linha cheia)"),
+        Line2D([0], [0], color="#222222", linestyle="--", lw=1.4, label="Norma $L^2$ (tracejada)"),
+        Line2D([0], [0], color="#222222", linestyle=":", lw=1.4, label="Norma $L^\\infty$ (pontilhada)"),
+        Line2D([0], [0], color="none", label=""),
+        Line2D([0], [0], color="#555555", linestyle=(0, (5, 3)), lw=1.1, label="Referência $\\mathcal{O}(N^{-1})$"),
+        Line2D([0], [0], color="#888888", linestyle=(0, (2, 2)), lw=1.1, label="Referência $\\mathcal{O}(N^{-1/2})$"),
+    ]
+    ax_leg.legend(
+        handles=itens_legenda,
+        loc="center",
+        fontsize=10.2,
+        frameon=True,
+        title="Esquemas, Normas e Ordens",
+        title_fontsize=10.8,
+    )
+
+    fig.tight_layout()
+    _salvar(fig, caminho)
