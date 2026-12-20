@@ -22,6 +22,10 @@ class PVI:
     nome: str = field(default="", kw_only=True)
     t_quebra: float | None = field(default=None, kw_only=True)
 
+    def __post_init__(self):
+        if self.t_quebra is None and self.dado_inicial is not None:
+            self.t_quebra = self.calcular_tempo_quebra()
+
     def u0(self, x: np.ndarray) -> np.ndarray:
         """Avalia a condição inicial u(x, 0) = u_0(x) nos pontos da malha."""
         if self.dado_inicial is None:
@@ -29,11 +33,167 @@ class PVI:
         x = np.asarray(x, dtype=float)
         return np.asarray(self.dado_inicial(x), dtype=float)
 
-    def solucao_exata(self, x: np.ndarray, t: float) -> np.ndarray:
-        raise NotImplementedError(
-            f"Solução exata não implementada para o problema '{self.nome}'."
-        )
+    def _u0_estendido(self, y: np.ndarray) -> np.ndarray:
+        """Estende o dado inicial para toda a reta real respeitando a condição de contorno."""
+        xL, xR = self.x_lim
+        if self.bc == "wrap":
+            return self.u0(xL + np.mod(y - xL, xR - xL))
+        return self.u0(np.clip(y, xL, xR))
 
+    def calcular_tempo_quebra(self) -> float | None:
+        """Calcula o tempo de quebra t_b = -1 / min_x [d/dx f'(u_0(x))] para dados suaves."""
+        xL, xR = self.x_lim
+        h = 1e-4 * max(1.0, xR - xL)
+
+        def alpha(y: np.ndarray | float) -> np.ndarray:
+            return np.asarray(self.lei.df(self._u0_estendido(np.asarray(y, dtype=float))), dtype=float)
+
+        def d_alpha(y: np.ndarray | float, passo: float = h) -> np.ndarray:
+            return (
+                -alpha(y + 2.0 * passo)
+                + 8.0 * alpha(y + passo)
+                - 8.0 * alpha(y - passo)
+                + alpha(y - 2.0 * passo)
+            ) / (12.0 * passo)
+
+        # Busca inicial em malha fina seguida de refinamento por seção áurea
+        n_grade = 4000
+        xs = np.linspace(xL, xR, n_grade + 1)
+        dx = (xR - xL) / n_grade
+        k = int(np.argmin(d_alpha(xs)))
+
+        a = max(xL, float(xs[k]) - 2.0 * dx)
+        b = min(xR, float(xs[k]) + 2.0 * dx)
+        razao_aurea = 0.5 * (np.sqrt(5.0) - 1.0)
+        c = b - razao_aurea * (b - a)
+        d = a + razao_aurea * (b - a)
+        fc = float(d_alpha(c))
+        fd = float(d_alpha(d))
+
+        for _ in range(45):
+            if fc < fd:
+                b, d, fd = d, c, fc
+                c = b - razao_aurea * (b - a)
+                fc = float(d_alpha(c))
+            else:
+                a, c, fc = c, d, fd
+                d = a + razao_aurea * (b - a)
+                fd = float(d_alpha(d))
+
+        x_min = 0.5 * (a + b)
+        min_deriv = float(d_alpha(x_min, passo=h))
+        min_deriv_2h = float(d_alpha(x_min, passo=2.0 * h))
+
+        # Sem compressão de características ou dado inicial já descontínuo em t = 0
+        if min_deriv >= -1e-12 or not np.isclose(min_deriv, min_deriv_2h, rtol=1e-2):
+            return None
+
+        return float(-1.0 / min_deriv)
+
+    def solucao_exata(self, x: np.ndarray, t: float) -> np.ndarray:
+        """Solução de entropia exata para Burgers via transformada de abertura (Hopf-Lax)
+        com busca binária por monotonicidade da função lagrangiana inversa a(x).
+        """
+        if self.lei.nome != "Burgers":
+            raise NotImplementedError(
+                f"Solução exata não implementada para o problema '{self.nome}'."
+            )
+
+        x_arr = np.asarray(x, dtype=float)
+        if t <= 0.0:
+            return self.u0(x_arr)
+
+        x_1d = x_arr.ravel()
+        if x_1d.size == 0:
+            return x_arr.copy()
+
+        # Ordena as coordenadas eulerianas x para explorar a monotonicidade [a(x) - a(x')](x - x') >= 0
+        ordem = np.argsort(x_1d)
+        x_ord = x_1d[ordem]
+
+        xL, xR = self.x_lim
+        largura = xR - xL
+        u_max = float(np.max(np.abs(self.u0(np.linspace(xL, xR, 2049)))))
+
+        # Janela lagrangiana [a_min, a_max] cobrindo |x - a(x)| <= t * u_max
+        margem = u_max * t + 0.25 * largura
+        a_min = float(x_ord[0]) - margem
+        a_max = float(x_ord[-1]) + margem
+
+        # Potencial de velocidade inicial psi(a, 0) = -\int u_0(s) ds (pois u = -\partial_x psi)
+        # Calculado por quadratura de Gauss-Legendre de 3 pontos
+        n_sub = 8000
+        a_grid = np.linspace(a_min, a_max, n_sub + 1)
+        da = (a_max - a_min) / n_sub
+        am = 0.5 * (a_grid[:-1] + a_grid[1:])
+        h = 0.5 * da
+        raiz = np.sqrt(3.0 / 5.0)
+
+        d_psi = -h * (
+            (5.0 / 9.0) * self._u0_estendido(am - raiz * h)
+            + (8.0 / 9.0) * self._u0_estendido(am)
+            + (5.0 / 9.0) * self._u0_estendido(am + raiz * h)
+        )
+        psi0 = np.concatenate(([0.0], np.cumsum(d_psi)))
+
+        def _buscar_max_discreto(x_val: float, idx_esq: int, idx_dir: int) -> int:
+            """Maximiza a transformada de abertura psi(a, 0) - (x - a)^2 / (2t) em [idx_esq, idx_dir]."""
+            fatia_a = a_grid[idx_esq : idx_dir + 1]
+            fatia_psi = psi0[idx_esq : idx_dir + 1]
+            funcional = fatia_psi - (x_val - fatia_a) ** 2 / (2.0 * t)
+            return idx_esq + int(np.argmax(funcional))
+
+        # (Noullez & Vergassola): travessia inorder com pilha dupla (j, a_idx[j])
+        m = x_ord.size
+        a_idx = np.empty(m, dtype=int)
+        a_idx[0] = _buscar_max_discreto(float(x_ord[0]), 0, n_sub)
+
+        if m > 1:
+            a_idx[-1] = _buscar_max_discreto(float(x_ord[-1]), int(a_idx[0]), n_sub)
+            pilha = [(m - 1, int(a_idx[-1]))]
+            x_ult, a_ult = 0, int(a_idx[0])
+
+            for j in range(1, m - 1):
+                while pilha[-1][0] > j:
+                    x_topo, a_topo = pilha[-1]
+                    x_meio = (x_ult + x_topo) // 2
+                    a_meio = _buscar_max_discreto(float(x_ord[x_meio]), a_ult, a_topo)
+                    pilha.append((x_meio, a_meio))
+
+                x_j, a_j = pilha.pop()
+                a_idx[j] = a_j
+                x_ult, a_ult = x_j, a_j
+
+        # Refinamento contínuo de a(x) pela equação da característica: a + t * u_0(a) - x = 0
+        idx_esq_ref = np.maximum(0, a_idx - 2)
+        idx_dir_ref = np.minimum(n_sub, a_idx + 2)
+        a_lo = a_grid[idx_esq_ref]
+        a_hi = a_grid[idx_dir_ref]
+
+        # Para máximo local de psi(a,0) - (x-a)^2/(2t), a derivada u_0(a) + (x-a)/t troca de + para -
+        # Logo g(a) = a + t*u_0(a) - x passa de <= 0 para >= 0
+        g_lo = a_lo + t * self._u0_estendido(a_lo) - x_ord
+        g_hi = a_hi + t * self._u0_estendido(a_hi) - x_ord
+        tem_raiz = (g_lo <= 0.0) & (g_hi >= 0.0)
+
+        a_k = a_grid[a_idx]
+        lo = np.where(tem_raiz, a_lo, a_k)
+        hi = np.where(tem_raiz, a_hi, a_k)
+
+        for _ in range(40):
+            mid = 0.5 * (lo + hi)
+            g_mid = mid + t * self._u0_estendido(mid) - x_ord
+            lo = np.where(g_mid <= 0.0, mid, lo)
+            hi = np.where(g_mid <= 0.0, hi, mid)
+
+        a_x = np.where(tem_raiz, 0.5 * (lo + hi), a_k)
+
+        # Recupera a velocidade diretamente da função lagrangiana inversa: u(x, t) = (x - a(x)) / t
+        u_ord = (x_ord - a_x) / t
+        u_out = np.empty_like(x_1d)
+        u_out[ordem] = u_ord
+
+        return u_out.reshape(x_arr.shape)
     def fluxo_fronteira(self) -> tuple[float, float]:
         """Retorna (f(u_esq), f(u_dir)) nas bordas do domínio para balanço de massa."""
         if self.bc == "wrap":

@@ -22,8 +22,8 @@ def lax_friedrichs(prob, N: int, tf: float, cfl: float = 0.9):
         if ultimo_passo:
             dt = tf - t
 
-        # Células fantasmas (extrapolação de ordem zero nas bordas)
-        u_ext = np.pad(u, pad_width=1, mode="edge")
+        # Células fantasmas conforme condição de contorno do problema ("edge" ou "wrap")
+        u_ext = np.pad(u, pad_width=1, mode=prob.bc)
         u_esq = u_ext[:-2]  # u_{i-1}^n
         u_dir = u_ext[2:]   # u_{i+1}^n
 
@@ -58,7 +58,7 @@ def lax_friedrichs_q(prob, N: int, tf: float, cfl: float = 0.9):
             dt = tf - t
 
         # Células fantasmas -> N + 1 interfaces entre células adjacentes (i, i+1)
-        u_ext = np.pad(u, pad_width=1, mode="edge")
+        u_ext = np.pad(u, pad_width=1, mode=prob.bc)
         f_ext = f(u_ext)
 
         u_L = u_ext[:-1]  # estado à esquerda da interface i+1/2
