@@ -29,7 +29,7 @@
 \setlength{\belowcaptionskip}{1pt}
 \setlength{\tabcolsep}{4.5pt}
 \renewcommand{\arraystretch}{0.92}
-\graphicspath{{../resultados/introducao/figuras/}{../resultados/item_1a/figuras/}{../resultados/item_1b/figuras/}{../resultados/item_1c/figuras/}{../resultados/item_2a/figuras/}{../resultados/item_c/figuras/}{../resultados/item_d/figuras/}}
+\graphicspath{{../resultados/introducao/figuras/}{../resultados/item_1a/figuras/}{../resultados/item_1b/figuras/}{../resultados/item_1c/figuras/}{../resultados/item_2a/figuras/}{../resultados/item_2b/figuras/}{../resultados/item_c/figuras/}{../resultados/item_d/figuras/}}
 
 % Configuração do pacote Minted para códigos mais elegantes
 \usepackage{minted}
@@ -532,7 +532,33 @@ Fisicamente, a água injetada não varre o óleo de uma só vez: forma-se uma \e
 \subsection{Item b -- Estudo de Refinamento de Malha}
 \label{sec:ex2_item_b}
 
-\paragraph{Experimento.} Repetimos o problema do Item~a ($t_f = 0{,}25$, $\mathrm{CFL} = 0{,}9$) na sequência de malhas $N \in \{100, 200, 400, 800, 1000\}$, via LF e Q-LF, medindo os erros discretos, as ordens empíricas locais e globais via~\eqref{eq:ordem_empirica} e a conservação de massa.
+\paragraph{Experimento.} Repetimos o problema de injeção do Item~a ($t_f = 0{,}25$, $\mathrm{CFL} = 0{,}9$) na sequência de malhas $N \in \{100, 200, 400, 800, 1000\}$, via LF~\eqref{eq:lf} e Q-LF~\eqref{eq:qlf}. Assim como na Seção~\ref{sec:item_c}, avaliamos nas normas $L^1$, $L^2$ e $L^\infty$ tanto a ordem empírica local $p_{L^r}^{(k)}$ entre malhas consecutivas~\eqref{eq:ordem_empirica} quanto a ordem global $\bar{p}_{L^r}$ por ajuste linear log-log sobre toda a década de refinamento. A Figura~\ref{fig:painel_refinamento_bl} exibe a evolução dos perfis em domínio completo nas malhas refinadas ($N = 200, 400, 800, 1000$, complementando $N = 100$ da Figura~\ref{fig:injecao}a), enquanto a Tabela~\ref{tab:resumo_refinamento_bl_item_b} e a Figura~\ref{fig:convergencia_bl} consolidam os erros discretos, as ordens de convergência e o balanço de massa.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{ex2b_painel_refinamento.png}
+    \caption{Evolução dos perfis numéricos de LF e Q-LF em domínio completo nas malhas refinadas $N \in \{200, 400, 800, 1000\}$ ($t = 0{,}25$, $\mathrm{CFL} = 0{,}9$), frente à solução exata composta.}
+    \label{fig:painel_refinamento_bl}
+\end{figure}
+
+\input{../resultados/item_2b/tabelas/resumo_refinamento_bl_item_b.tex}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.72\textwidth]{ex2b_convergencia.png}
+    \caption{Decaimento log-log dos erros discretos $L^1$, $L^2$ e $L^\infty$ em função de $N \in \{100, 200, 400, 800, 1000\}$ para LF e Q-LF em Buckley--Leverett ($t = 0{,}25$), comparados às inclinações de referência $\mathcal{O}(N^{-1})$ e $\mathcal{O}(N^{-1/2})$.}
+    \label{fig:convergencia_bl}
+\end{figure}
+
+A leitura integrada das Figuras~\ref{fig:painel_refinamento_bl} e~\ref{fig:convergencia_bl} e da Tabela~\ref{tab:resumo_refinamento_bl_item_b} evidencia quatro resultados principais:
+
+\paragraph{1. Estreitamento da frente de choque e descolamento da fronteira esquerda ($N = 100 \to 1000$).} Com $\mathrm{CFL} = 0{,}9$ fixo ($\Delta t \propto \Delta x$), os coeficientes difusivos $D_{\mathrm{LF}}$ e $D_{\mathrm{Q}}$ em~\eqref{eq:eq_modificada} caem dez vezes entre $N = 100$ e $N = 1000$ (Figura~\ref{fig:painel_refinamento_bl}). Na frente de choque ($x_s \approx 0{,}5135$), a extensão física do espalhamento à direita de $x_s$ (distância até $S_w$ retornar a $S_R = 0{,}2$) encolhe $8{,}3\times$ no \textbf{Q-LF} (de $\approx 0{,}042$ em $N=100$ para $\approx 0{,}005 = 5\Delta x$ em $N=1000$, mantendo a transição confinada a $3\text{--}4$ células intermediárias) e $7{,}4\times$ no \textbf{LF} (de $\approx 0{,}082$ para $\approx 0{,}011 = 11\Delta x$). Fisicamente, a chegada artificialmente adiantada de água observada em $N=100$ retrai-se para $0{,}5\%$ (Q-LF) e $1{,}1\%$ (LF) do comprimento do reservatório em $N=1000$, recuperando o caráter abrupto do banco de invasão. Simultaneamente, no trecho do injetor $[0, 0{,}05]$ (que passa de $5$ para $50$ células), o arredondamento difusivo da quina $x_0 = 0{,}05$ descola-se do contorno esquerdo no LF, fazendo a saturação da primeira célula subir monotonicamente rumo a $S_L = 1$ ($0{,}882 \to 0{,}933 \to 0{,}970 \to 0{,}991 \to 0{,}995$).
+
+\paragraph{2. Ordens globais sublineares em $L^1$ frente ao choque puro de Burgers.} Enquanto o choque puro de Burgers atingiu $\bar{p} = (1{,}00,\, 0{,}50,\, 0{,}00)$ no Q-LF e $\bar{p}_{L^1} = 0{,}92$ no LF (Seção~\ref{sec:item_c}), em Buckley--Leverett a Tabela~\ref{tab:resumo_refinamento_bl_item_b} registra ordens globais sublineares: $\bar{p} = (0{,}78,\, 0{,}38,\, -0{,}04)$ no \textbf{Q-LF} e $\bar{p} = (0{,}70,\, 0{,}45,\, -0{,}02)$ no \textbf{LF}, mantendo-se o erro $L^1$ do Q-LF entre $2{,}9\times$ e $3{,}7\times$ menor que o do LF em todas as malhas ($1{,}24\times 10^{-3}$ contra $4{,}21\times 10^{-3}$ em $N=1000$, razão $3{,}4\times$). A decomposição regional do erro explica essa diferença: no interior suave do leque ($0{,}15 \le x < 0{,}45$), o Q-LF converge de fato com \emph{primeira ordem exata} ($7{,}56\times 10^{-4} \to 7{,}58\times 10^{-5}$ de $N=100$ a $1000$, queda de $10{,}0\times$). A taxa global é limitada pelas duas transições não suaves da onda composta: (i) a quina da cabeça da rarefação em $x_0 = 0{,}05$ (onde $f_w'(1) = 0$, análoga às quinas das rarefações de Burgers que renderam $\bar{p}_{L^1} \approx 0{,}72\text{--}0{,}74$ na Seção~\ref{sec:item_c}, decaindo aqui $6{,}1\times$ no Q-LF e $5{,}4\times$ no LF); e (ii) o \emph{choque característico} em $x_s$, no qual a tangência $s = f_w'(S^*)$~\eqref{eq:welge} anula a velocidade relativa de entrada das características pelo lado esquerdo ($f_w'(S_w) - s \approx f_w''(S^*)(S_w - S^*)$), enfraquecendo a autocompressão convectiva da quina superior $(x_s, S^*)$ --- efeito visível no LF pelo leve aumento do número de células na frente (de $6$ em $N=100$ para $10$ em $N=1000$) e responsável pela taxa pré-assintótica $\mathcal{O}(\Delta x^\alpha)$ ($\alpha < 1$) típica de esquemas monótonos de primeira ordem em fluxos não convexos~\cite{leveque2002, holden2015}.
+
+\paragraph{3. Hierarquia entre normas e oscilações de alinhamento subcelular.} Nas três normas, preserva-se a hierarquia qualitativa $\bar{p}_{L^1} > \bar{p}_{L^2} > \bar{p}_{L^\infty} \approx 0$ imposta pela descontinuidade: o erro pontual máximo $L^\infty$ permanece $\mathcal{O}(1)$ entre $0{,}207$ e $0{,}257$, governado pelo salto físico $S^* - S_R \approx 0{,}283$, enquanto $L^2$ decai com expoente próximo à metade de $\bar{p}_{L^1}$ ($\bar{p}_{L^2} = 0{,}45$ no LF e $0{,}38$ no Q-LF). Observa-se ainda que as ordens locais $p_{L^1}$ oscilam entre pares consecutivos (por exemplo, $1{,}02 \to 0{,}53 \to 0{,}98 \to 0{,}19$ no Q-LF), especialmente no passo curto $800 \to 1000$. A causa é geométrica: a posição adimensional da frente exata na malha, $x_s / \Delta x$, cai próxima a uma interface em $N = 800$ ($410{,}79$, a $0{,}21\Delta x$ da interface $411$), mas quase exatamente sobre um centro celular em $N = 1000$ ($513{,}49$, a apenas $0{,}01\Delta x$ de $x_{514} = 0{,}5135$), onde a média celular verdadeira vale $\approx \frac{1}{2}(S^* + S_R)$ enquanto a avaliação pontual de $S_w(x_j, t_f)$ salta abruptamente. Em uma variação de apenas $25\%$ em $N$, esse deslocamento subcelular de $\mathcal{O}(\Delta x)$ perturba fortemente a razão local entre malhas vizinhas (chegando a elevar levemente $L^2$ e $L^\infty$ de $800$ para $1000$), confirmando a necessidade da regressão global $\bar{p}$ sobre toda a faixa de malhas.
+
+\paragraph{4. Recuperação assintótica do balanço de massa no contorno.} A última coluna de cada esquema na Tabela~\ref{tab:resumo_refinamento_bl_item_b} comprova quantitativamente o diagnóstico formulado no Item~a sobre $|\Delta M|$. No \textbf{Q-LF}, o caráter \emph{upwind} ($\tilde{a}_{j+1/2} \ge 0$) impede qualquer difusão para montante de $x_0 = 0{,}05$, mantendo $S_w = 1$ no contorno esquerdo e $|\Delta M| \le 2{,}0\times 10^{-15}$ (precisão de máquina) nas cinco malhas. No \textbf{LF}, à medida que o refinamento isola a camada difusiva de $x_0$ em relação à borda $x = 0$ e restaura $S_w(0, t) \to 1$, o déficit de fluxo injetado $|\Delta M|$ despenca mais de três ordens de grandeza ($1{,}2\times 10^{-3}$ em $N=100$ para $5{,}2\times 10^{-7}$ em $N=1000$, decaimento superior a $\mathcal{O}(N^{-3})$), confirmando que o desvio em malha grossa provinha exclusivamente da interação difusiva com a fronteira aberta, e não da formulação conservativa interna.
 
 \subsection{Item c -- Análise Crítica}
 \label{sec:ex2_item_c}

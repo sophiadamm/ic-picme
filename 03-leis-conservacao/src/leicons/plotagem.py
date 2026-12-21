@@ -812,3 +812,177 @@ def plot_fluxo_envoltoria_bl(
 
     fig.tight_layout()
     _salvar(fig, caminho)
+
+
+def plot_painel_refinamento_bl(
+    prob,
+    perfis: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]],
+    malhas_painel: list[int] | tuple[int, ...],
+    tf: float,
+    caminho: str | Path,
+):
+    """Plota painel 2x2 comparando os perfis completos (sem zoom) para malhas refinadas (ex.: N=200, 400, 800, 1000)."""
+    from leicons.problemas import envoltoria_convexa_fluxo
+    from matplotlib.lines import Line2D
+
+    n_paineis = len(malhas_painel)
+    if n_paineis == 4:
+        fig, axes_2d = plt.subplots(2, 2, figsize=(10.6, 7.4), sharex=True, sharey=True)
+        axes = axes_2d.ravel()
+    else:
+        fig, axes_raw = plt.subplots(1, n_paineis, figsize=(3.6 * n_paineis, 3.8), sharey=True)
+        axes = [axes_raw] if n_paineis == 1 else list(axes_raw)
+
+    xlim = prob.x_lim
+    x_fino = np.linspace(xlim[0], xlim[1], 1400)
+    u0_fino = prob.u0(x_fino)
+    u_ex = prob.solucao_exata(x_fino, tf)
+
+    env = envoltoria_convexa_fluxo(prob.lei, u_min=prob.uR, u_max=prob.uL)
+    u_star = env["u_estrela"]
+    s_choque = env["vel_choque"]
+    xs = (prob.x0 + s_choque * tf) if s_choque is not None else None
+
+    u_min, u_max = _limites_u(prob)
+    margem = 0.14 * max(0.8, u_max - u_min)
+
+    estilo_lf_p = {**ESTILO["lf"], "lw": 1.3, "ms": 3.1}
+    estilo_qlf_p = {**ESTILO["qlf"], "lw": 1.4, "ms": 3.0}
+
+    for idx, (ax, N) in enumerate(zip(axes, malhas_painel)):
+        x, u_lf, u_qlf = perfis[N]
+        passo = _passo_marcadores(x, xlim, densidade=22)
+
+        ax.plot(x_fino, u0_fino, label="dado inicial $S_w(x,0)$", **ESTILO["inicial"])
+        ax.plot(x_fino, u_ex, label="solução exata", **ESTILO["exata"])
+        ax.plot(x, u_lf, markevery=(0, passo), label="Lax-Friedrichs (LF)", **estilo_lf_p)
+        ax.plot(x, u_qlf, markevery=(passo // 2, passo), label="Q-Forma (Q-LF)", **estilo_qlf_p)
+
+        if xs is not None:
+            ax.axvline(xs, color="#2ca02c", linestyle=":", lw=1.25, zorder=1)
+        if u_star is not None:
+            ax.axhline(u_star, color="#ff7f0e", linestyle="--", lw=1.05, alpha=0.85, zorder=1)
+
+        ax.set_xlim(*xlim)
+        ax.set_ylim(max(0.0, u_min - margem), u_max + margem)
+        ax.set_title(f"$N = {N}$ ($\\Delta x = {(xlim[1] - xlim[0]) / N:.4g}$)", fontsize=10.8)
+
+        if n_paineis == 4:
+            if idx >= 2:
+                ax.set_xlabel("$x$")
+            if idx % 2 == 0:
+                ax.set_ylabel("$S_w(x, t)$")
+        else:
+            ax.set_xlabel("$x$")
+            if idx == 0:
+                ax.set_ylabel("$S_w(x, t)$")
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    if xs is not None:
+        handles.append(Line2D([0], [0], color="#2ca02c", linestyle=":", lw=1.3))
+        labels.append(f"frente $x_s = {xs:.3f}$")
+    if u_star is not None:
+        handles.append(Line2D([0], [0], color="#ff7f0e", linestyle="--", lw=1.1))
+        labels.append(f"$S^* = {u_star:.3f}$")
+
+    fig.suptitle(
+        f"Buckley–Leverett ($M=2$) — Evolução dos Perfis com o Refinamento de Malha ($t={tf:g}$)",
+        fontsize=12.2,
+        y=0.99,
+    )
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.945),
+        ncol=3,
+        fontsize=9.2,
+        frameon=True,
+    )
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.885))
+    _salvar(fig, caminho)
+
+
+def plot_convergencia_bl(
+    linhas_resumo: list[dict],
+    malhas: list[int],
+    caminho: str | Path,
+):
+    """Plota o decaimento log-log dos erros L1, L2 e Linf em função de N para Buckley-Leverett."""
+    from matplotlib.lines import Line2D
+
+    fig, ax = plt.subplots(figsize=(7.4, 4.9))
+
+    estilos_norma = {
+        "L1": {"linestyle": "-", "lw": 1.9, "alpha": 1.0},
+        "L2": {"linestyle": "--", "lw": 1.45, "alpha": 0.9},
+        "Linf": {"linestyle": ":", "lw": 1.45, "alpha": 0.85},
+    }
+    cores_metodo = {
+        "LF": {"color": ESTILO["lf"]["color"], "marker": "o", "ms": 5.2},
+        "Q-LF": {"color": ESTILO["qlf"]["color"], "marker": "s", "ms": 4.9},
+    }
+
+    n_arr = np.asarray(malhas, dtype=float)
+    vals_l1 = []
+    vals_l2 = []
+
+    for metodo in ("LF", "Q-LF"):
+        registros = [r for r in linhas_resumo if r["metodo"] == metodo]
+        registros.sort(key=lambda r: r["N"])
+        ns = np.array([r["N"] for r in registros], dtype=float)
+
+        for norma in ("L1", "L2", "Linf"):
+            ys = np.array([r[norma] for r in registros], dtype=float)
+            if norma == "L1":
+                vals_l1.extend(ys)
+            elif norma == "L2":
+                vals_l2.extend(ys)
+            ax.loglog(
+                ns,
+                ys,
+                color=cores_metodo[metodo]["color"],
+                marker=cores_metodo[metodo]["marker"],
+                ms=cores_metodo[metodo]["ms"] if norma == "L1" else 3.8,
+                **estilos_norma[norma],
+            )
+
+    # Retas de referência O(N^-1) ancorada abaixo de L1 e O(N^-1/2) ancorada junto a L2
+    if vals_l1:
+        y_base = min(vals_l1) * 0.72
+        ref_1 = y_base * (n_arr[-1] / n_arr) ** 1.0
+        ax.loglog(n_arr, ref_1, color="#555555", linestyle=(0, (5, 3)), lw=1.15, alpha=0.72, zorder=1)
+    if vals_l2:
+        y_top = max(vals_l2) * 1.25
+        ref_meio = y_top * (n_arr[0] / n_arr) ** 0.5
+        ax.loglog(n_arr, ref_meio, color="#888888", linestyle=(0, (2, 2)), lw=1.15, alpha=0.72, zorder=1)
+
+    ax.set_title("Buckley–Leverett ($M=2$, $t=0.25$) — Convergência dos Erros Discretos", fontsize=11.3)
+    ax.set_xlim(malhas[0] * 0.88, malhas[-1] * 1.14)
+    if vals_l1:
+        ymin_cur, ymax_cur = ax.get_ylim()
+        ax.set_ylim(min(vals_l1) * 0.17, ymax_cur * 1.15)
+    ax.set_xticks(malhas)
+    ax.set_xticklabels([str(n) for n in malhas], fontsize=9.5)
+    rotulos_x = ax.get_xticklabels()
+    if len(rotulos_x) >= 2 and malhas[-1] / malhas[-2] < 1.35:
+        rotulos_x[-2].set_horizontalalignment("right")
+        rotulos_x[-1].set_horizontalalignment("left")
+    ax.xaxis.set_minor_formatter(plt.NullFormatter())
+    ax.grid(True, which="both", alpha=0.28)
+    ax.set_xlabel("Número de células $N$")
+    ax.set_ylabel("Erro discreto")
+
+    itens_legenda = [
+        Line2D([0], [0], color=cores_metodo["LF"]["color"], marker="o", lw=1.8, ms=5.2, label="Lax-Friedrichs (LF)"),
+        Line2D([0], [0], color=cores_metodo["Q-LF"]["color"], marker="s", lw=1.8, ms=4.9, label="Q-Forma (Q-LF)"),
+        Line2D([0], [0], color="#222222", linestyle="-", lw=1.8, label="Norma $L^1$"),
+        Line2D([0], [0], color="#222222", linestyle="--", lw=1.4, label="Norma $L^2$"),
+        Line2D([0], [0], color="#222222", linestyle=":", lw=1.4, label="Norma $L^\\infty$"),
+        Line2D([0], [0], color="#555555", linestyle=(0, (5, 3)), lw=1.15, label="Referência $\\mathcal{O}(N^{-1})$"),
+        Line2D([0], [0], color="#888888", linestyle=(0, (2, 2)), lw=1.15, label="Referência $\\mathcal{O}(N^{-1/2})$"),
+    ]
+    ax.legend(handles=itens_legenda, loc="lower left", ncol=2, fontsize=8.7, frameon=True)
+
+    fig.tight_layout()
+    _salvar(fig, caminho)

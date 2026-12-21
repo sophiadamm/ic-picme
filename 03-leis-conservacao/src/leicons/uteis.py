@@ -323,3 +323,121 @@ def exportar_resumo_item_c(
         f.write("\\end{table}\n")
 
 
+def exportar_resumo_refinamento_bl(
+    linhas: list[dict],
+    malhas: list[int],
+    tf: float,
+    cfl: float,
+    pasta_tab: str,
+    pasta_dados: str,
+):
+    """Imprime no console e exporta tabela resumo (CSV e LaTeX) do refinamento de malha em Buckley-Leverett."""
+    os.makedirs(pasta_tab, exist_ok=True)
+    os.makedirs(pasta_dados, exist_ok=True)
+
+    print(f"\n--- Resumo Exercício 2 — Item (b) | Malhas N = {malhas}, tf = {tf}, CFL = {cfl} ---")
+    print(
+        f"{'Método':<6} | {'N':>4} | {'Erro L1':>10} | {'p_L1':>5} | "
+        f"{'Erro L2':>10} | {'p_L2':>5} | {'Erro Linf':>10} | {'p_Linf':>6} | {'|ΔM|':>9}"
+    )
+    print("-" * 92)
+    for r in linhas:
+        p1_str = f"{r['p_L1']:5.2f}" if np.isfinite(r["p_L1"]) else "  ---"
+        p2_str = f"{r['p_L2']:5.2f}" if np.isfinite(r["p_L2"]) else "  ---"
+        pi_str = f"{r['p_Linf']:6.2f}" if np.isfinite(r["p_Linf"]) else "   ---"
+        print(
+            f"{r['metodo']:<6} | {r['N']:>4d} | "
+            f"{r['L1']:>10.3e} | {p1_str} | {r['L2']:>10.3e} | {p2_str} | "
+            f"{r['Linf']:>10.3e} | {pi_str} | {r['erro_massa']:>9.2e}"
+        )
+
+    caminho_csv = os.path.join(pasta_dados, "resumo_refinamento_bl_item_b.csv")
+    with open(caminho_csv, "w", encoding="utf-8") as f:
+        f.write(
+            "caso,tf,metodo,N,dx,cfl,L1,p_L1,L2,p_L2,Linf,p_Linf,"
+            "massa_final,massa_esperada,erro_massa\n"
+        )
+        for r in linhas:
+            p1_csv = f"{r['p_L1']:.6f}" if np.isfinite(r["p_L1"]) else ""
+            p2_csv = f"{r['p_L2']:.6f}" if np.isfinite(r["p_L2"]) else ""
+            pi_csv = f"{r['p_Linf']:.6f}" if np.isfinite(r["p_Linf"]) else ""
+            f.write(
+                f"{r['caso']},{r['tf']:.6f},{r['metodo']},{r['N']},{r['dx']:.8e},{cfl},"
+                f"{r['L1']:.8e},{p1_csv},{r['L2']:.8e},{p2_csv},{r['Linf']:.8e},{pi_csv},"
+                f"{r['massa_final']:.10f},{r['massa_esperada']:.10f},{r['erro_massa']:.8e}\n"
+            )
+
+    def _fmt_p(val: float) -> str:
+        if not np.isfinite(val):
+            return "---"
+        if abs(val) < 0.005:
+            val = 0.0
+        return f"{val:.2f}"
+
+    reg_lf = {r["N"]: r for r in linhas if r["metodo"] == "LF"}
+    reg_qlf = {r["N"]: r for r in linhas if r["metodo"] == "Q-LF"}
+
+    ns_ord = [N for N in malhas]
+    p1_lf = calcular_ordem_global(ns_ord, [reg_lf[N]["L1"] for N in ns_ord])
+    p2_lf = calcular_ordem_global(ns_ord, [reg_lf[N]["L2"] for N in ns_ord])
+    pi_lf = calcular_ordem_global(ns_ord, [reg_lf[N]["Linf"] for N in ns_ord])
+    p1_q = calcular_ordem_global(ns_ord, [reg_qlf[N]["L1"] for N in ns_ord])
+    p2_q = calcular_ordem_global(ns_ord, [reg_qlf[N]["L2"] for N in ns_ord])
+    pi_q = calcular_ordem_global(ns_ord, [reg_qlf[N]["Linf"] for N in ns_ord])
+
+    print(
+        f"\nOrdens globais (ajuste log-log): "
+        f"LF = ({p1_lf:.2f}, {p2_lf:.2f}, {pi_lf:.2f}) | "
+        f"Q-LF = ({p1_q:.2f}, {p2_q:.2f}, {pi_q:.2f})"
+    )
+
+    caminho_tex = os.path.join(pasta_tab, "resumo_refinamento_bl_item_b.tex")
+    with open(caminho_tex, "w", encoding="utf-8") as f:
+        f.write("\\begin{table}[H]\n")
+        f.write("    \\centering\n")
+        f.write("    \\scriptsize\n")
+        f.write("    \\setlength{\\tabcolsep}{3.8pt}\n")
+        f.write("    \\renewcommand{\\arraystretch}{1.08}\n")
+        f.write("    \\begin{tabular}{rccccc ccccc}\n")
+        f.write("        \\toprule\n")
+        f.write(
+            "        & \\multicolumn{5}{c}{Lax--Friedrichs (LF)} "
+            "& \\multicolumn{5}{c}{Q-Forma (Q-LF)} \\\\\n"
+        )
+        f.write("        \\cmidrule(lr){2-6} \\cmidrule(lr){7-11}\n")
+        f.write(
+            "        $N$ & $L^1$ & $p_{L^1}$ & $L^2$ & $L^\\infty$ & $|\\Delta M|$ "
+            "& $L^1$ & $p_{L^1}$ & $L^2$ & $L^\\infty$ & $|\\Delta M|$ \\\\\n"
+        )
+        f.write("        \\midrule\n")
+
+        for N in malhas:
+            rl = reg_lf[N]
+            rq = reg_qlf[N]
+            f.write(
+                f"        {N} "
+                f"& {rl['L1']:.2e} & {_fmt_p(rl['p_L1'])} & {rl['L2']:.2e} & {rl['Linf']:.2e} & {rl['erro_massa']:.1e} "
+                f"& {rq['L1']:.2e} & {_fmt_p(rq['p_L1'])} & {rq['L2']:.2e} & {rq['Linf']:.2e} & {rq['erro_massa']:.1e} \\\\\n"
+            )
+
+        f.write("        \\midrule\n")
+        f.write(
+            f"        $\\bar{{p}}$ "
+            f"& \\multicolumn{{2}}{{c}}{{\\textbf{{{_fmt_p(p1_lf)}}}}} "
+            f"& \\textbf{{{_fmt_p(p2_lf)}}} & \\textbf{{{_fmt_p(pi_lf)}}} & --- "
+            f"& \\multicolumn{{2}}{{c}}{{\\textbf{{{_fmt_p(p1_q)}}}}} "
+            f"& \\textbf{{{_fmt_p(p2_q)}}} & \\textbf{{{_fmt_p(pi_q)}}} & --- \\\\\n"
+        )
+        f.write("        \\bottomrule\n")
+        f.write("    \\end{tabular}\n")
+        malhas_tex = ", ".join(str(n) for n in malhas)
+        f.write(
+            f"    \\caption{{Estudo de refinamento de malha em Buckley--Leverett "
+            f"($N \\in \\{{{malhas_tex}\\}}$, $t = {tf:g}$, $\\mathrm{{CFL}} = {cfl:g}$): "
+            f"erros discretos, ordem local $p_{{L^1}}$, ordem empírica global $\\bar{{p}}$ "
+            f"(ajuste log-log em $L^1$, $L^2$ e $L^\\infty$) e desvio no balanço de massa $|\\Delta M|$.}}\n"
+        )
+        f.write("    \\label{tab:resumo_refinamento_bl_item_b}\n")
+        f.write("\\end{table}\n")
+
+
