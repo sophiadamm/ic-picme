@@ -411,3 +411,347 @@ def animar_evolucao_suave(
     plt.close(fig)
     return destino
 
+
+def animar_evolucao_bl(
+    prob,
+    quadros: list[tuple[float, np.ndarray, np.ndarray, np.ndarray]],
+    N: int,
+    caminho: str | Path,
+    t_destaque: float | None = 0.25,
+    fps: int = 15,
+    n_carac_fundo: int = 26,
+    n_carac_leque: int = 18,
+    pausa_inicio: int = 6,
+    pausa_destaque: int = 10,
+    pausa_fim: int = 14,
+):
+    """Gera animação (.gif) em painel duplo para o Problema de Riemann de Buckley-Leverett:
+    - Painel superior: evolução da onda composta S_w(x, t) (Exata, LF e Q-LF), platô S* e frente x_s(t).
+    - Painel inferior: diagrama (x x t) com leque de rarefação centrado em x_0, características do
+      reservatório absorvidas pelo choque e trajetória da frente x_s(t) = x_0 + s t.
+    """
+    from leicons.problemas import envoltoria_convexa_fluxo
+
+    if not quadros:
+        raise ValueError("A lista 'quadros' não pode estar vazia.")
+
+    xlim = prob.x_lim
+    xL, xR = xlim
+    tf_max = float(quadros[-1][0])
+    dx_malha = (xR - xL) / N
+
+    env = envoltoria_convexa_fluxo(prob.lei, u_min=prob.uR, u_max=prob.uL)
+    u_star = float(env["u_estrela"])
+    s_choque = float(env["vel_choque"])
+    a_L = float(prob.lei.df(np.array([prob.uL]))[0])
+    a_R = float(prob.lei.df(np.array([prob.uR]))[0])
+
+    # Pré-cálculo da solução exata (malha fina para o gráfico e centros celulares para erro L1 ao vivo)
+    x_fino = np.linspace(xL, xR, 1200)
+    u0_fino = prob.u0(x_fino)
+    x_malha = quadros[0][1]
+    u_ex_quadros = [prob.solucao_exata(x_fino, t_inst) for t_inst, _, _, _ in quadros]
+    erros_l1 = [
+        (
+            float(np.sum(np.abs(u_lf - prob.solucao_exata(x_malha, t_inst))) * dx_malha),
+            float(np.sum(np.abs(u_qlf - prob.solucao_exata(x_malha, t_inst))) * dx_malha),
+        )
+        for t_inst, _, u_lf, u_qlf in quadros
+    ]
+
+    # Famílias de características no plano (x, t):
+    # 1) Características do estado inicial (x0_i < x0 com vel. a_L; x0_i > x0 com vel. a_R até colidir com o choque)
+    n_esq = max(3, int(round(n_carac_fundo * (prob.x0 - xL) / (xR - xL))))
+    x0_esq = np.linspace(xL, prob.x0, n_esq, endpoint=False)
+    x0_dir = np.linspace(prob.x0 + 0.02 * (xR - xL), xR, n_carac_fundo)
+    x0_amb = np.concatenate([x0_esq, x0_dir])
+    a_amb = np.where(x0_amb < prob.x0, a_L, a_R)
+    # Tempo em que cada característica à direita atinge o choque x0 + s*t = x0_i + a_R*t
+    t_colisao = np.where(
+        (x0_amb > prob.x0) & (s_choque > a_R + 1e-12),
+        (x0_amb - prob.x0) / (s_choque - a_R),
+        np.inf,
+    )
+
+    # 2) Leque de rarefação centrado em x0: saturações S in [S*, S_L] com velocidades f'_w(S) in [a_L, s]
+    s_leque = np.linspace(u_star, prob.uL, n_carac_leque)
+    a_leque = np.asarray(prob.lei.df(s_leque), dtype=float)
+
+    # Figura em painel duplo compartilhando x
+    fig, (ax_u, ax_xt) = plt.subplots(
+        2,
+        1,
+        figsize=(7.8, 7.6),
+        sharex=True,
+        gridspec_kw={"height_ratios": [1.15, 1.0], "hspace": 0.14},
+    )
+
+    # ------------------- Painel superior: perfil S_w(x, t) ------------------
+    t0, _, u_lf_0, u_qlf_0 = quadros[0]
+    passo = _passo_marcadores(x_malha, xlim, densidade=25)
+
+    ax_u.plot(x_fino, u0_fino, label="dado inicial $S_w(x,0)$", **ESTILO["inicial"])
+    (linha_ex,) = ax_u.plot(x_fino, u_ex_quadros[0], label="solução exata", **ESTILO["exata"])
+    (linha_lf,) = ax_u.plot(
+        x_malha,
+        u_lf_0,
+        markevery=(0, passo),
+        label="Lax-Friedrichs (LF)",
+        **ESTILO["lf"],
+    )
+    (linha_qlf,) = ax_u.plot(
+        x_malha,
+        u_qlf_0,
+        markevery=(passo // 2, passo),
+        label="Q-Forma (Q-LF)",
+        **ESTILO["qlf"],
+    )
+    ax_u.axhline(
+        u_star,
+        color="#ff7f0e",
+        linestyle="--",
+        lw=1.15,
+        alpha=0.88,
+        zorder=1,
+        label=f"$S^* \\approx {u_star:.3f}$",
+    )
+    linha_xs_u = ax_u.axvline(
+        prob.x0 + s_choque * t0,
+        color="#2ca02c",
+        linestyle=":",
+        lw=1.5,
+        zorder=1,
+        label="frente $x_s(t)$",
+    )
+
+    u_min, u_max = _limites_u(prob)
+    margem_u = 0.14 * max(0.8, u_max - u_min)
+    ax_u.set_xlim(*xlim)
+    ax_u.set_ylim(max(0.0, u_min - margem_u), u_max + margem_u)
+    ax_u.set_ylabel("$S_w(x, t)$")
+    ax_u.tick_params(labelbottom=False)
+
+    # ----------- Painel inferior: características no plano (x x t) ----------
+    t_topo = tf_max * 1.05
+
+    # Guia de fundo (cinza claro) até t_topo truncada na colisão com o choque
+    t_fim_amb_fundo = np.minimum(t_topo, t_colisao)
+    seg_amb_fundo = np.stack(
+        [
+            np.column_stack([x0_amb, np.zeros_like(x0_amb)]),
+            np.column_stack([x0_amb + a_amb * t_fim_amb_fundo, t_fim_amb_fundo]),
+        ],
+        axis=1,
+    )
+    ax_xt.add_collection(
+        LineCollection(seg_amb_fundo, colors="#b8bfc7", linewidths=0.75, alpha=0.45, zorder=1)
+    )
+
+    seg_leque_fundo = np.stack(
+        [
+            np.column_stack([np.full_like(a_leque, prob.x0), np.zeros_like(a_leque)]),
+            np.column_stack([prob.x0 + a_leque * t_topo, np.full_like(a_leque, t_topo)]),
+        ],
+        axis=1,
+    )
+    ax_xt.add_collection(
+        LineCollection(seg_leque_fundo, colors="#f2c49b", linewidths=0.8, alpha=0.42, zorder=1)
+    )
+
+    # Coleções ativas (crescem até o instante atual t)
+    t_fim_amb_0 = np.minimum(t0, t_colisao)
+    seg_amb_ativas = np.stack(
+        [
+            np.column_stack([x0_amb, np.zeros_like(x0_amb)]),
+            np.column_stack([x0_amb + a_amb * t_fim_amb_0, t_fim_amb_0]),
+        ],
+        axis=1,
+    )
+    colecao_amb = LineCollection(
+        seg_amb_ativas,
+        colors="#3b5b84",
+        linewidths=1.0,
+        alpha=0.78,
+        zorder=2,
+        label=r"características de $S_L$ e $S_R$",
+    )
+    ax_xt.add_collection(colecao_amb)
+
+    seg_leque_ativas = np.stack(
+        [
+            np.column_stack([np.full_like(a_leque, prob.x0), np.zeros_like(a_leque)]),
+            np.column_stack([prob.x0 + a_leque * t0, np.full_like(a_leque, t0)]),
+        ],
+        axis=1,
+    )
+    colecao_leque = LineCollection(
+        seg_leque_ativas,
+        colors="#d95f02",
+        linewidths=1.1,
+        alpha=0.85,
+        zorder=3,
+        label=r"leque de rarefação ($S \in [S^*, S_L]$)",
+    )
+    ax_xt.add_collection(colecao_leque)
+
+    # Trajetória de referência do choque e destaque opcional em t_destaque
+    ax_xt.plot(
+        [prob.x0, prob.x0 + s_choque * t_topo],
+        [0.0, t_topo],
+        color="#2ca02c",
+        linestyle=":",
+        lw=1.4,
+        alpha=0.75,
+        zorder=3,
+    )
+    if t_destaque is not None and 0.0 < t_destaque <= tf_max:
+        xs_dest = prob.x0 + s_choque * t_destaque
+        ax_xt.axhline(
+            t_destaque,
+            color="#7f7f7f",
+            linestyle="--",
+            lw=1.05,
+            alpha=0.8,
+            zorder=2,
+            label=f"instante do Item a ($t = {t_destaque:g}$)",
+        )
+        ax_xt.plot(
+            xs_dest,
+            t_destaque,
+            marker="s",
+            linestyle="None",
+            color="#2ca02c",
+            mec="black",
+            ms=5.0,
+            zorder=6,
+        )
+
+    (linha_choque_xt,) = ax_xt.plot(
+        [],
+        [],
+        color="#2ca02c",
+        linestyle="-",
+        lw=2.3,
+        zorder=5,
+        label=f"choque $x_s(t)$ ($s \\approx {s_choque:.3f}$)",
+    )
+    (ponto_choque_xt,) = ax_xt.plot(
+        [],
+        [],
+        marker="o",
+        linestyle="None",
+        color="#2ca02c",
+        mec="black",
+        ms=5.6,
+        zorder=7,
+    )
+    linha_tempo_xt = ax_xt.axhline(
+        t0,
+        color="#111111",
+        linestyle="-",
+        lw=1.35,
+        zorder=4,
+        label="instante atual $t$",
+    )
+
+    ax_xt.set_xlim(*xlim)
+    ax_xt.set_ylim(0.0, t_topo)
+    ax_xt.set_xlabel("$x$")
+    ax_xt.set_ylabel("$t$")
+    ax_xt.legend(loc="lower right", fontsize=8.3, framealpha=0.92)
+
+    fig.suptitle(
+        f"Buckley–Leverett ($M=2$) — Evolução da Onda Composta ($S_L={prob.uL:g},\\, S_R={prob.uR:g},\\, N={N}$)",
+        fontsize=12.0,
+        y=0.985,
+    )
+    handles_u, labels_u = ax_u.get_legend_handles_labels()
+    fig.legend(
+        handles_u,
+        labels_u,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.944),
+        ncol=3,
+        fontsize=8.8,
+        frameon=True,
+    )
+    fig.subplots_adjust(left=0.11, right=0.96, bottom=0.08, top=0.835, hspace=0.15)
+
+    # Roteiro de quadros com pausas em t = 0, t = t_destaque e t = tf_max
+    roteiro: list[int] = [0] * max(0, pausa_inicio)
+    idx_destaque = None
+    if t_destaque is not None:
+        tempos_arr = np.array([q[0] for q in quadros], dtype=float)
+        cand = int(np.argmin(np.abs(tempos_arr - t_destaque)))
+        if np.isclose(tempos_arr[cand], t_destaque, rtol=0.0, atol=1e-4) and 0 < cand < len(quadros) - 1:
+            idx_destaque = cand
+
+    for idx in range(len(quadros)):
+        roteiro.append(idx)
+        if idx == idx_destaque:
+            roteiro.extend([idx] * max(0, pausa_destaque))
+    roteiro.extend([len(quadros) - 1] * max(0, pausa_fim))
+
+    def _atualizar(idx_quadro: int):
+        t_inst, _, u_lf, u_qlf = quadros[idx_quadro]
+        u_ex = u_ex_quadros[idx_quadro]
+        e1_lf, e1_qlf = erros_l1[idx_quadro]
+        xs_val = prob.x0 + s_choque * t_inst
+
+        linha_ex.set_ydata(u_ex)
+        linha_lf.set_ydata(u_lf)
+        linha_qlf.set_ydata(u_qlf)
+        linha_xs_u.set_xdata([xs_val, xs_val])
+
+        if t_inst <= 1e-12:
+            titulo_quadro = f"Condição inicial ($t = 0{','}000,\\; x_0 = {prob.x0:g}$)"
+        else:
+            selo = " [instante do Item a]" if (idx_destaque is not None and idx_quadro == idx_destaque) else ""
+            titulo_quadro = (
+                f"$t = {t_inst:.3f}${selo} — $x_s = {xs_val:.3f}$  |  "
+                f"$\\|e\\|_{{L^1}}$: LF $= {e1_lf:.2e}$, Q-LF $= {e1_qlf:.2e}$"
+            )
+        ax_u.set_title(titulo_quadro, fontsize=10.0)
+
+        # Atualiza características até t_inst (truncando na colisão com o choque)
+        t_fim_amb = np.minimum(t_inst, t_colisao)
+        seg_amb_ativas[:, 1, 0] = x0_amb + a_amb * t_fim_amb
+        seg_amb_ativas[:, 1, 1] = t_fim_amb
+        colecao_amb.set_segments(seg_amb_ativas)
+
+        seg_leque_ativas[:, 1, 0] = prob.x0 + a_leque * t_inst
+        seg_leque_ativas[:, 1, 1] = t_inst
+        colecao_leque.set_segments(seg_leque_ativas)
+
+        linha_tempo_xt.set_ydata([t_inst, t_inst])
+        linha_choque_xt.set_data([prob.x0, xs_val], [0.0, t_inst])
+        ponto_choque_xt.set_data([xs_val], [t_inst])
+
+        return (
+            linha_ex,
+            linha_lf,
+            linha_qlf,
+            linha_xs_u,
+            colecao_amb,
+            colecao_leque,
+            linha_tempo_xt,
+            linha_choque_xt,
+            ponto_choque_xt,
+        )
+
+    _atualizar(0)
+    anim = FuncAnimation(
+        fig,
+        _atualizar,
+        frames=roteiro,
+        interval=round(1000 / max(1, fps)),
+        blit=False,
+    )
+
+    destino = Path(caminho).with_suffix(".gif")
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with plt.rc_context({"savefig.bbox": None}):
+        anim.save(destino, writer=PillowWriter(fps=fps), dpi=140)
+    plt.close(fig)
+    return destino
+

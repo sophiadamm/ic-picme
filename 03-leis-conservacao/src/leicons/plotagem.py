@@ -248,6 +248,54 @@ def plot_caso_riemann(
     _salvar(fig, caminho)
 
 
+def plot_caso_bl(
+    prob,
+    x: np.ndarray,
+    u_lf: np.ndarray,
+    u_qlf: np.ndarray,
+    tf: float,
+    N: int,
+    caminho: str | Path,
+    zoom_xlim: tuple[float, float] | None = None,
+):
+    """Figura do Problema de Riemann de Buckley-Leverett (onda composta), completa ou com zoom."""
+    from leicons.problemas import envoltoria_convexa_fluxo
+
+    fig, ax = plt.subplots(figsize=(7.0, 4.6))
+
+    eh_zoom = zoom_xlim is not None
+    xlim = zoom_xlim if eh_zoom else prob.x_lim
+    titulo = f"{prob.nome} ($S_L={prob.uL:g},\\, S_R={prob.uR:g}$, $N={N}$, $t={tf:g}$)"
+    if eh_zoom:
+        titulo += f" — Zoom em $[{zoom_xlim[0]:g}, {zoom_xlim[1]:g}]$"
+
+    _desenhar_perfis(
+        ax, prob, x, u_lf, u_qlf, tf=tf, xlim=xlim, titulo=titulo, mostrar_inicial=not eh_zoom
+    )
+    ax.set_ylabel("$S_w(x, t)$")
+
+    # Marcos da onda composta: estado pós-choque S*, frente do choque e cabeça da rarefação
+    env = envoltoria_convexa_fluxo(prob.lei, u_min=prob.uR, u_max=prob.uL)
+    u_star, s = env["u_estrela"], env["vel_choque"]
+    if u_star is not None and s is not None:
+        x_s = prob.x0 + s * tf
+        x_cabeca = prob.x0 + float(prob.lei.df(np.array([prob.uL]))[0]) * tf
+        if xlim[0] <= x_s <= xlim[1]:
+            ax.axvline(
+                x_s, color="#2ca02c", linestyle=":", lw=1.3, zorder=1,
+                label=f"frente do choque $x_s={x_s:.3f}$",
+            )
+        if xlim[0] <= x_cabeca <= xlim[1] and x_cabeca > prob.x0 + 1e-9:
+            ax.axvline(x_cabeca, color="#9467bd", linestyle=":", lw=1.1, zorder=1)
+        ax.axhline(
+            u_star, color="#ff7f0e", linestyle="--", lw=1.1, alpha=0.85, zorder=1,
+            label=f"$S^*={u_star:.3f}$",
+        )
+
+    ax.legend(loc="upper right", fontsize=9.0)
+    _salvar(fig, caminho)
+
+
 def plot_caso_suave(
     prob,
     x: np.ndarray,
@@ -629,6 +677,138 @@ def plot_convergencia_refinamento(
         title="Esquemas, Normas e Ordens",
         title_fontsize=10.8,
     )
+
+    fig.tight_layout()
+    _salvar(fig, caminho)
+
+
+def plot_fluxo_envoltoria_bl(
+    lei,
+    env: dict,
+    caminho: str | Path,
+    uL: float = 1.0,
+    uR: float = 0.2,
+    mostrar_inferior: bool = False,
+    titulo: str | None = None,
+):
+    """Plota o fluxo fracionário de Buckley-Leverett e sua envoltória convexa/côncava (Oleinik).
+
+    Segue o estilo visual do projeto (paleta ESTILO, grid suave, salvamento em PNG 200 dpi).
+    """
+    fig, ax = plt.subplots(figsize=(7.0, 4.8))
+
+    # Curva completa do fluxo fracionário em [0, 1]
+    u_dom = np.linspace(0.0, 1.0, 600)
+    f_dom = np.asarray(lei.f(u_dom), dtype=float)
+    ax.plot(
+        u_dom,
+        f_dom,
+        color=ESTILO["lf"]["color"],
+        linestyle="-",
+        lw=2.1,
+        zorder=2,
+        label="Fluxo fracionário $f_w(S_w)$",
+    )
+
+    # Envoltória côncava superior (relevante para injeção u_L > u_R)
+    ax.plot(
+        env["u_sup"],
+        env["f_sup"],
+        color=ESTILO["qlf"]["color"],
+        linestyle="--",
+        lw=2.0,
+        zorder=3,
+        label="Envoltória côncava superior (Oleinik)",
+    )
+
+    if mostrar_inferior:
+        ax.plot(
+            env["u_inf"],
+            env["f_inf"],
+            color="#7f7f7f",
+            linestyle="-.",
+            lw=1.5,
+            alpha=0.85,
+            zorder=2,
+            label="Envoltória convexa inferior",
+        )
+
+    # Ponto de inflexão exato de f_w(S_w) em [0, 1]
+    u_infl = env["u_infl"]
+    f_infl = env["f_infl"]
+    ax.plot(
+        u_infl,
+        f_infl,
+        marker="D",
+        linestyle="None",
+        color="#ff7f0e",
+        mec="black",
+        ms=6.0,
+        zorder=5,
+        label=f"Ponto de inflexão ($S_{{\\mathrm{{infl}}}} \\approx {u_infl:.3f}$)",
+    )
+
+    # Estado intermediário de choque u* (tangência de Welge)
+    u_star = env.get("u_estrela")
+    f_star = env.get("f_estrela")
+    vel_choque = env.get("vel_choque")
+    if u_star is not None and f_star is not None:
+        ax.plot(
+            u_star,
+            f_star,
+            marker="o",
+            linestyle="None",
+            color="#2ca02c",
+            mec="black",
+            ms=6.4,
+            zorder=6,
+            label=f"Estado de choque ($S^* \\approx {u_star:.3f},\\, s \\approx {vel_choque:.3f}$)",
+        )
+        # Guia vertical discreta até S*
+        ax.vlines(u_star, 0.0, f_star, color="#2ca02c", linestyle=":", lw=1.1, alpha=0.8, zorder=1)
+        ax.annotate(
+            f"Tangência de Welge\n$S^* \\approx {u_star:.3f}$",
+            xy=(u_star, f_star),
+            xytext=(min(0.68, u_star + 0.08), max(0.22, f_star - 0.28)),
+            arrowprops={"arrowstyle": "->", "color": "#2ca02c", "lw": 1.2},
+            fontsize=9.2,
+            bbox={"boxstyle": "round,pad=0.22", "facecolor": "white", "edgecolor": "#2ca02c", "alpha": 0.9},
+        )
+
+    # Destaque dos estados extremos S_R e S_L quando o intervalo é subconjunto de [0, 1]
+    if uR > 0.0 or uL < 1.0:
+        fR = float(lei.f(np.array([uR]))[0])
+        fL = float(lei.f(np.array([uL]))[0])
+        ax.plot(
+            [uR, uL],
+            [fR, fL],
+            marker="s",
+            linestyle="None",
+            color="black",
+            ms=5.2,
+            zorder=6,
+            label=f"Estados de Riemann ($S_R={uR:g},\\, S_L={uL:g}$)",
+        )
+
+    # Anotação do ponto de inflexão posicionada sem sobrepor a curva
+    ax.annotate(
+        f"Inflexão\n($S_w \\approx {u_infl:.3f}$)",
+        xy=(u_infl, f_infl),
+        xytext=(max(0.03, u_infl - 0.27), min(0.86, f_infl + 0.25)),
+        arrowprops={"arrowstyle": "->", "color": "#444444", "lw": 1.1},
+        fontsize=9.0,
+        bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "edgecolor": "#cccccc", "alpha": 0.9},
+    )
+
+    if titulo is None:
+        titulo = f"{lei.nome} — Fluxo Fracionário e Envoltória Convexa ($S_L={uL:g},\\, S_R={uR:g}$)"
+
+    ax.set_title(titulo, fontsize=11.0)
+    ax.set_xlabel("Saturação da água $S_w$")
+    ax.set_ylabel("Fluxo fracionário $f_w(S_w)$")
+    ax.set_xlim(0.0, 1.0)
+    ax.set_ylim(0.0, 1.03)
+    ax.legend(loc="lower right", fontsize=8.8, frameon=True)
 
     fig.tight_layout()
     _salvar(fig, caminho)

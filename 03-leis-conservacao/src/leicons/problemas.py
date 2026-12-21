@@ -12,6 +12,153 @@ class Lei:
 
 burgers = Lei(f=lambda u: 0.5 * u**2, df=lambda u: u, nome="Burgers")
 
+
+def criar_buckley_leverett(mu_w: float = 1.0, mu_o: float = 2.0) -> Lei:
+    """Cria a lei de conservação de Buckley-Leverett para escoamento bifásico em meios porosos.
+
+    Com mobilidades relativas quadráticas k_rw = u^2 e k_ro = (1 - u)^2,
+    a razão de viscosidades é M = mu_o / mu_w e o fluxo fracionário resulta em:
+        f_w(u) = (M u^2) / (M u^2 + (1 - u)^2).
+    """
+    M = mu_o / mu_w
+
+    def f_bl(u: np.ndarray) -> np.ndarray:
+        u_arr = np.asarray(u, dtype=float)
+        lam_w = (u_arr ** 2) / mu_w
+        lam_o = ((1.0 - u_arr) ** 2) / mu_o
+        return lam_w / (lam_w + lam_o)
+
+    def df_bl(u: np.ndarray) -> np.ndarray:
+        u_arr = np.asarray(u, dtype=float)
+        denom = M * (u_arr ** 2) + (1.0 - u_arr) ** 2
+        return (2.0 * M * u_arr * (1.0 - u_arr)) / (denom ** 2)
+
+    return Lei(f=f_bl, df=df_bl, nome=f"Buckley-Leverett (M={M:g})")
+
+
+buckley_leverett = criar_buckley_leverett(mu_w=1.0, mu_o=2.0)
+
+
+def envoltoria_convexa_fluxo(
+    lei: Lei,
+    u_min: float = 0.0,
+    u_max: float = 1.0,
+    n_pontos: int = 500,
+) -> dict:
+    """Calcula o fecho convexo (via scipy.spatial.ConvexHull) da curva (u, f(u)) em [u_min, u_max].
+
+    Separa explicitamente a envoltória côncava superior (relevante para u_L > u_R)
+    e a envoltória convexa inferior (relevante para u_L < u_R), além de localizar
+    o ponto de inflexão (máximo de f'(u)) e o estado intermediário de choque u*
+    pela condição de entropia de Oleinik (tangência de Welge).
+    """
+    from scipy.spatial import ConvexHull
+
+    u = np.linspace(u_min, u_max, n_pontos)
+    f = np.asarray(lei.f(u), dtype=float)
+    df = np.asarray(lei.df(u), dtype=float)
+    points = np.column_stack((u, f))
+
+    hull = ConvexHull(points)
+    verts = list(hull.vertices)  # ordem anti-horária (CCW)
+
+    # Localiza os índices dos extremos esquerdo (u_min) e direito (u_max) no polígono do fecho
+    i_esq = int(np.argmin(points[verts, 0]))
+    i_dir = int(np.argmax(points[verts, 0]))
+    n_v = len(verts)
+
+    # Caminho CCW de i_esq até i_dir -> envoltória convexa inferior
+    idx_inf = []
+    k = i_esq
+    while True:
+        idx_inf.append(verts[k])
+        if k == i_dir:
+            break
+        k = (k + 1) % n_v
+
+    # Caminho CCW de i_dir até i_esq (invertido) -> envoltória côncava superior (u crescente)
+    idx_sup = []
+    k = i_dir
+    while True:
+        idx_sup.append(verts[k])
+        if k == i_esq:
+            break
+        k = (k + 1) % n_v
+    idx_sup.reverse()
+
+    u_sup, f_sup = points[idx_sup, 0], points[idx_sup, 1]
+    u_inf, f_inf = points[idx_inf, 0], points[idx_inf, 1]
+
+    # Ponto de inflexão: máximo de f'(u) no interior do intervalo (refinado por seção áurea)
+    k_infl = int(np.argmax(df))
+    du_grid = (u_max - u_min) / max(1, n_pontos - 1)
+    a = max(u_min, float(u[k_infl]) - 2.0 * du_grid)
+    b = min(u_max, float(u[k_infl]) + 2.0 * du_grid)
+    phi = 0.5 * (np.sqrt(5.0) - 1.0)
+    c = b - phi * (b - a)
+    d = a + phi * (b - a)
+    fc = float(lei.df(np.array([c]))[0])
+    fd = float(lei.df(np.array([d]))[0])
+    for _ in range(50):
+        if fc > fd:
+            b, d, fd = d, c, fc
+            c = b - phi * (b - a)
+            fc = float(lei.df(np.array([c]))[0])
+        else:
+            a, c, fc = c, d, fd
+            d = a + phi * (b - a)
+            fd = float(lei.df(np.array([d]))[0])
+    u_infl = 0.5 * (a + b)
+    f_infl = float(lei.f(np.array([u_infl]))[0])
+
+    # Estado de tangência u* na envoltória côncava superior (corda a partir de u_min)
+    # No polígono superior, o segundo vértice u_sup[1] é o ponto de tangência quando há corda de choque
+    u_estrela = None
+    f_estrela = None
+    vel_choque = None
+    if len(u_sup) >= 2 and (u_sup[1] - u_sup[0]) > 2.5 * du_grid:
+        # Refina u* resolvendo g(u) = f'(u) - (f(u) - f(u_min)) / (u - u_min) = 0 por bisseção
+        f_min_val = float(lei.f(np.array([u_min]))[0])
+        lo = max(u_infl, u_min + 1e-9)
+        hi = min(u_max, float(u_sup[1]) + 3.0 * du_grid)
+
+        def _residuo_tangente(val: float) -> float:
+            fv = float(lei.f(np.array([val]))[0])
+            dfv = float(lei.df(np.array([val]))[0])
+            return dfv - (fv - f_min_val) / (val - u_min)
+
+        g_lo = _residuo_tangente(lo)
+        g_hi = _residuo_tangente(hi)
+        if g_lo * g_hi <= 0.0:
+            for _ in range(60):
+                mid = 0.5 * (lo + hi)
+                if g_lo * _residuo_tangente(mid) <= 0.0:
+                    hi = mid
+                else:
+                    lo = mid
+                    g_lo = _residuo_tangente(lo)
+            u_estrela = 0.5 * (lo + hi)
+        else:
+            u_estrela = float(u_sup[1])
+
+        f_estrela = float(lei.f(np.array([u_estrela]))[0])
+        vel_choque = (f_estrela - f_min_val) / (u_estrela - u_min)
+
+    return {
+        "u": u,
+        "f": f,
+        "hull": hull,
+        "u_sup": u_sup,
+        "f_sup": f_sup,
+        "u_inf": u_inf,
+        "f_inf": f_inf,
+        "u_infl": u_infl,
+        "f_infl": f_infl,
+        "u_estrela": u_estrela,
+        "f_estrela": f_estrela,
+        "vel_choque": vel_choque,
+    }
+
 @dataclass
 class PVI:
     """Problema de valor inicial (Cauchy) para uma lei de conservação escalar 1D."""
@@ -319,23 +466,59 @@ class Riemann(PVI):
             self.dado_inicial = lambda x: np.where(x < self.x0, self.uL, self.uR)
 
     def solucao_exata(self, x: np.ndarray, t: float) -> np.ndarray:
-        if self.lei.nome != "Burgers":
-            raise NotImplementedError("Solução exata de Riemann implementada apenas para Burgers.")
-
         x = np.asarray(x, dtype=float)
         if t <= 0.0:
             return self.u0(x)
 
         dx = x - self.x0  # distância ao ponto de descontinuidade
 
-        # Caso 1: Choque (uL > uR)
-        if self.uL > self.uR:
-            s = 0.5 * (self.uL + self.uR)  # Velocidade de choque - Rankine-Hugoniot
-            return np.where(dx < s * t, self.uL, self.uR)
+        if self.lei.nome == "Burgers":
+            # Caso 1: Choque (uL > uR)
+            if self.uL > self.uR:
+                s = 0.5 * (self.uL + self.uR)  # Velocidade de choque - Rankine-Hugoniot
+                return np.where(dx < s * t, self.uL, self.uR)
 
-        # Caso 2: Rarefação (uL <= uR)
-        xi = dx / t
-        return np.clip(xi, self.uL, self.uR)
+            # Caso 2: Rarefação (uL <= uR)
+            xi = dx / t
+            return np.clip(xi, self.uL, self.uR)
+
+        if self.lei.nome.startswith("Buckley-Leverett"):
+            xi = dx / t
+            if np.isclose(self.uL, self.uR):
+                return np.full_like(x, self.uL, dtype=float)
+
+            if self.uL > self.uR:
+                # Injeção (uL > uR): envoltória côncava superior em [uR, uL]
+                env = envoltoria_convexa_fluxo(self.lei, u_min=self.uR, u_max=self.uL)
+                u_star = env["u_estrela"]
+                s = env["vel_choque"]
+
+                if u_star is None or s is None:
+                    # Sem corda de choque interior: rarefação pura em [uR, uL]
+                    u_star = self.uR
+                    s = float(self.lei.df(np.array([self.uR]))[0])
+
+                df_L = float(self.lei.df(np.array([self.uL]))[0])
+                u_out = np.where(xi >= s, self.uR, self.uL)
+
+                # Região de rarefação: df(uL) < xi < s, onde f'(u) é estritamente decrescente em [u*, uL]
+                na_raref = (xi > df_L) & (xi < s)
+                if np.any(na_raref):
+                    xi_r = xi[na_raref]
+                    lo = np.full_like(xi_r, u_star, dtype=float)
+                    hi = np.full_like(xi_r, self.uL, dtype=float)
+                    for _ in range(55):
+                        mid = 0.5 * (lo + hi)
+                        # f'(mid) >= xi_r -> u está à direita de mid (pois f' decresce na parte côncava)
+                        lo = np.where(self.lei.df(mid) >= xi_r, mid, lo)
+                        hi = np.where(self.lei.df(mid) < xi_r, mid, hi)
+                    u_out[na_raref] = 0.5 * (lo + hi)
+
+                return u_out
+
+        raise NotImplementedError(
+            f"Solução exata de Riemann não implementada para '{self.lei.nome}' com uL={self.uL}, uR={self.uR}."
+        )
 
 
 

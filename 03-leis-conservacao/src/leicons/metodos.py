@@ -1,6 +1,18 @@
 import numpy as np
 
 
+def _velocidade_maxima(df, u: np.ndarray) -> float:
+    """Maior |f'(u)| no intervalo [min(u), max(u)] (CFL robusto para fluxos não convexos).
+
+    Em fluxos com ponto de inflexão, o máximo de |f'| pode estar no interior do intervalo de
+    estados e não nas células; amostrar apenas os valores da malha violaria a CFL. Para fluxos
+    convexos (ex.: Burgers) o resultado coincide com o máximo sobre as células.
+    """
+    u_min, u_max = float(np.min(u)), float(np.max(u))
+    amostra = np.concatenate((u, np.linspace(u_min, u_max, 513)))
+    return float(np.max(np.abs(df(amostra))))
+
+
 def lax_friedrichs(prob, N: int, tf: float, cfl: float = 0.9):
     """Método de Lax-Friedrichs clássico (Ex10.12e)."""
     f = prob.lei.f
@@ -16,7 +28,7 @@ def lax_friedrichs(prob, N: int, tf: float, cfl: float = 0.9):
 
     while t < tf:
         # Passo de tempo adaptativo via condição CFL (Ex10.12i)
-        a_max = float(np.max(np.abs(df(u))))
+        a_max = _velocidade_maxima(df, u)
         dt = (cfl * dx / a_max) if a_max > 1e-14 else (tf - t)
         ultimo_passo = (t + dt >= tf)
         if ultimo_passo:
@@ -51,7 +63,7 @@ def lax_friedrichs_q(prob, N: int, tf: float, cfl: float = 0.9):
 
     while t < tf:
         # Passo de tempo adaptativo via condição CFL (Ex10.12i)
-        a_max = float(np.max(np.abs(df(u))))
+        a_max = _velocidade_maxima(df, u)
         dt = (cfl * dx / a_max) if a_max > 1e-14 else (tf - t)
         ultimo_passo = (t + dt >= tf)
         if ultimo_passo:

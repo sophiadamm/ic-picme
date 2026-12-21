@@ -59,7 +59,16 @@ def exportar_dados_perfil(
     np.savetxt(caminho, dados, delimiter=",", header=cabecalho, comments="", fmt="%.10f")
 
 
-def exportar_resumo_item_a(linhas: list[dict], N: int, tf: float, cfl: float, pasta_tab: str, pasta_dados: str):
+def exportar_resumo_item_a(
+    linhas: list[dict],
+    N: int,
+    tf: float,
+    cfl: float,
+    pasta_tab: str,
+    pasta_dados: str,
+    nome_base: str = "resumo_riemann_item_a",
+    descricao: str = "nos problemas de Riemann de Burgers",
+):
     """Imprime no console e exporta tabela resumo (CSV e LaTeX) dos problemas de Riemann."""
     os.makedirs(pasta_tab, exist_ok=True)
     os.makedirs(pasta_dados, exist_ok=True)
@@ -76,7 +85,7 @@ def exportar_resumo_item_a(linhas: list[dict], N: int, tf: float, cfl: float, pa
             f"{r['L1']:>10.3e} | {r['L2']:>10.3e} | {r['Linf']:>10.3e} | {r['erro_massa']:>10.3e}"
         )
 
-    caminho_csv = os.path.join(pasta_dados, "resumo_riemann_item_a.csv")
+    caminho_csv = os.path.join(pasta_dados, f"{nome_base}.csv")
     with open(caminho_csv, "w", encoding="utf-8") as f:
         f.write("caso,metodo,N,tf,cfl,L1,L2,Linf,massa_final,massa_esperada,erro_massa\n")
         for r in linhas:
@@ -86,10 +95,11 @@ def exportar_resumo_item_a(linhas: list[dict], N: int, tf: float, cfl: float, pa
                 f"{r['massa_final']:.10f},{r['massa_esperada']:.10f},{r['erro_massa']:.8e}\n"
             )
 
-    caminho_tex = os.path.join(pasta_tab, "resumo_riemann_item_a.tex")
+    caminho_tex = os.path.join(pasta_tab, f"{nome_base}.tex")
     with open(caminho_tex, "w", encoding="utf-8") as f:
         f.write("\\begin{table}[H]\n")
         f.write("    \\centering\n")
+        f.write("    \\footnotesize\n")
         f.write("    \\begin{tabular}{llcccc}\n")
         f.write("        \\toprule\n")
         f.write("        Caso & Esquema & Erro $L^1$ & Erro $L^2$ & Erro $L^\\infty$ & $|\\Delta M|$ \\\\\n")
@@ -102,10 +112,10 @@ def exportar_resumo_item_a(linhas: list[dict], N: int, tf: float, cfl: float, pa
         f.write("        \\bottomrule\n")
         f.write("    \\end{tabular}\n")
         f.write(
-            f"    \\caption{{Erros discretos e conservação de massa nos problemas de Riemann de Burgers "
+            f"    \\caption{{Erros discretos e conservação de massa {descricao} "
             f"($N = {N}$, $t = {tf}$, $\\text{{CFL}} = {cfl}$).}}\n"
         )
-        f.write("    \\label{tab:resumo_riemann_item_a}\n")
+        f.write(f"    \\label{{tab:{nome_base}}}\n")
         f.write("\\end{table}\n")
 
 
@@ -140,6 +150,7 @@ def exportar_resumo_item_b(linhas: list[dict], N: int, cfl: float, pasta_tab: st
     with open(caminho_tex, "w", encoding="utf-8") as f:
         f.write("\\begin{table}[H]\n")
         f.write("    \\centering\n")
+        f.write("    \\footnotesize\n")
         f.write("    \\begin{tabular}{lclcccc}\n")
         f.write("        \\toprule\n")
         f.write(
