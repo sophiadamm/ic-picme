@@ -986,3 +986,360 @@ def plot_convergencia_bl(
 
     fig.tight_layout()
     _salvar(fig, caminho)
+
+
+def plot_fluxos_regimes_m(
+    valores_m: list[float],
+    caminho: str | Path,
+    uL: float = 1.0,
+    uR: float = 0.2,
+    m_crit: float | None = None,
+):
+    """Plota em 1x2: (a) família de curvas f_w(S_w; M) e tangências de Welge; (b) diagramas exatos vs M."""
+    from leicons.problemas import criar_buckley_leverett, envoltoria_convexa_fluxo
+    from matplotlib.lines import Line2D
+
+    fig, (ax_f, ax_r) = plt.subplots(1, 2, figsize=(12.4, 4.8))
+
+    cmap = plt.cm.viridis(np.linspace(0.08, 0.93, len(valores_m)))
+    u_dom = np.linspace(0.0, 1.0, 700)
+
+    # Lugar geométrico dos pontos de inflexão (paramétrico em r = S / (1 - S))
+    s_infl_curva = np.linspace(0.04, 0.96, 400)
+    r_curva = s_infl_curva / (1.0 - s_infl_curva)
+    m_infl_curva = (3.0 * r_curva + 1.0) / ((r_curva ** 2) * (r_curva + 3.0))
+    f_infl_curva = (m_infl_curva * s_infl_curva ** 2) / (
+        m_infl_curva * s_infl_curva ** 2 + (1.0 - s_infl_curva) ** 2
+    )
+    ax_f.plot(
+        s_infl_curva,
+        f_infl_curva,
+        color="#666666",
+        linestyle=":",
+        lw=1.3,
+        alpha=0.85,
+        zorder=2,
+        label="Lugar das inflexões $(S_{\\mathrm{infl}}, f_w)$",
+    )
+    ax_f.axvline(uR, color="#888888", linestyle="--", lw=1.0, alpha=0.7, zorder=1)
+
+    for cor, M in zip(cmap, valores_m):
+        lei = criar_buckley_leverett(mu_w=1.0, mu_o=M)
+        f_dom = np.asarray(lei.f(u_dom), dtype=float)
+        env = envoltoria_convexa_fluxo(lei, u_min=uR, u_max=uL, n_pontos=2000)
+        u_star = env["u_estrela"]
+        fR = float(lei.f(np.array([uR]))[0])
+
+        ax_f.plot(u_dom, f_dom, color=cor, lw=1.95, zorder=3, label=f"$M = {M:g}$")
+        ax_f.plot(uR, fR, marker="s", color=cor, mec="black", ms=4.2, zorder=5)
+
+        if u_star is not None:
+            f_star = float(lei.f(np.array([u_star]))[0])
+            ax_f.plot(
+                [uR, u_star],
+                [fR, f_star],
+                color=cor,
+                linestyle="--",
+                lw=1.35,
+                alpha=0.95,
+                zorder=4,
+            )
+            ax_f.plot(u_star, f_star, marker="o", color=cor, mec="black", ms=5.2, zorder=6)
+
+    ax_f.text(
+        uR + 0.015,
+        0.93,
+        f"$S_R = {uR:g}$",
+        fontsize=9.0,
+        color="#444444",
+        va="top",
+    )
+    ax_f.set_title("(a) Fluxo fracionário $f_w(S_w; M)$ e cordas de Welge", fontsize=10.9)
+    ax_f.set_xlabel("Saturação de água $S_w$")
+    ax_f.set_ylabel("Fluxo fracionário $f_w(S_w)$")
+    ax_f.set_xlim(0.0, 1.0)
+    ax_f.set_ylim(0.0, 1.03)
+    handles_f, labels_f = ax_f.get_legend_handles_labels()
+    handles_f.append(
+        Line2D([0], [0], color="#444444", linestyle="--", marker="o", mec="black", ms=4.8, lw=1.3)
+    )
+    labels_f.append("Corda de choque e $S^*(M)$")
+    ax_f.legend(handles=handles_f, labels=labels_f, loc="lower right", fontsize=8.3, frameon=True)
+
+    # ---- Painel (b): variação contínua de S*, S_infl, RF_bt e velocidade s(M) ----
+    m_grade = np.logspace(np.log10(0.15), np.log10(16.0), 320)
+    if m_crit is None and 0.0 < uR < 0.5:
+        m_crit = 1.0 / ((uR ** 2) * (3.0 - 2.0 * uR)) - 1.0
+
+    # S_infl(M) invertido por interpolação monótona
+    ordem_m = np.argsort(m_infl_curva)
+    s_infl_g = np.interp(m_grade, m_infl_curva[ordem_m], s_infl_curva[ordem_m])
+
+    if uR < 0.5:
+        disc = uR ** 2 + (1.0 - 2.0 * uR) / (m_grade + 1.0)
+        s_star_raw = (-uR + np.sqrt(np.maximum(0.0, disc))) / (1.0 - 2.0 * uR)
+        s_star_g = np.maximum(uR, np.minimum(uL, s_star_raw))
+    else:
+        s_star_g = np.full_like(m_grade, uR)
+
+    fR_g = (m_grade * uR ** 2) / (m_grade * uR ** 2 + (1.0 - uR) ** 2)
+    dfR_g = (2.0 * m_grade * uR * (1.0 - uR)) / ((m_grade * uR ** 2 + (1.0 - uR) ** 2) ** 2)
+    f_star_g = (m_grade * s_star_g ** 2) / (m_grade * s_star_g ** 2 + (1.0 - s_star_g) ** 2)
+    vel_g = np.where(
+        s_star_g > uR + 1e-10,
+        (f_star_g - fR_g) / np.maximum(1e-12, s_star_g - uR),
+        dfR_g,
+    )
+    rf_bt_g = (1.0 - fR_g) / (vel_g * (1.0 - uR))
+
+    ax_vel = ax_r.twinx()
+    ax_vel.grid(False)
+
+    if m_crit is not None:
+        ax_r.axvspan(m_crit, m_grade[-1], color="#fde8e8", alpha=0.45, zorder=0)
+        ax_r.axvline(m_crit, color="#b22222", linestyle="-.", lw=1.35, zorder=2)
+        ax_r.text(
+            m_crit * 0.94,
+            0.96,
+            f"$M_{{\\mathrm{{crit}}}} = \\frac{{112}}{{13}} \\approx {m_crit:.2f}$\n(fim do choque)",
+            fontsize=8.3,
+            color="#8b0000",
+            ha="right",
+            va="top",
+            bbox={"boxstyle": "round,pad=0.18", "facecolor": "white", "edgecolor": "#d9a0a0", "alpha": 0.9},
+        )
+
+    (l_sstar,) = ax_r.semilogx(
+        m_grade, s_star_g, color="#2ca02c", lw=2.1, zorder=4, label="Estado pós-choque $S^*(M)$"
+    )
+    (l_sinfl,) = ax_r.semilogx(
+        m_grade, s_infl_g, color="#ff7f0e", linestyle="--", lw=1.7, zorder=3, label="Inflexão $S_{\\mathrm{infl}}(M)$"
+    )
+    (l_rf,) = ax_r.semilogx(
+        m_grade, rf_bt_g, color="#1f77b4", linestyle="-", lw=1.9, zorder=4, label="Recuperação $\\mathrm{RF}_{\\mathrm{bt}}$"
+    )
+    ax_r.axhline(uR, color="#7f7f7f", linestyle=":", lw=1.2, zorder=1)
+    ax_r.text(12.2, uR - 0.025, f"$S_R = {uR:g}$", fontsize=8.3, color="#555555", ha="center", va="top")
+
+    (l_vel,) = ax_vel.semilogx(
+        m_grade, vel_g, color="#d62728", linestyle="-.", lw=1.95, zorder=4, label="Velocidade da frente $s(M)$"
+    )
+
+    # Marca os valores discretos de M simulados
+    m_pts = np.asarray(valores_m, dtype=float)
+    s_pts = np.interp(m_pts, m_grade, s_star_g)
+    rf_pts = np.interp(m_pts, m_grade, rf_bt_g)
+    v_pts = np.interp(m_pts, m_grade, vel_g)
+    ax_r.plot(m_pts, s_pts, "o", color="#2ca02c", mec="black", ms=4.8, zorder=6)
+    ax_r.plot(m_pts, rf_pts, "s", color="#1f77b4", mec="black", ms=4.4, zorder=6)
+    ax_vel.plot(m_pts, v_pts, "^", color="#d62728", mec="black", ms=4.8, zorder=6)
+
+    ax_r.set_title("(b) Regimes de onda, velocidade frontal e eficiência vs. $M$", fontsize=10.9)
+    ax_r.set_xlabel("Razão de viscosidades $M = \\mu_o / \\mu_w$")
+    ax_r.set_ylabel("Saturação / Fração de óleo recuperada")
+    ax_vel.set_ylabel("Velocidade adimensional da frente $s$", color="#b22222")
+    ax_vel.tick_params(axis="y", labelcolor="#b22222")
+    ax_r.set_xlim(m_grade[0], m_grade[-1])
+    ax_r.set_ylim(-0.02, 1.04)
+    ax_vel.set_ylim(0.55, 3.35)
+    ax_r.set_xticks([0.25, 0.5, 1, 2, 5, 10])
+    ax_r.set_xticklabels(["0.25", "0.5", "1", "2", "5", "10"])
+    ax_r.xaxis.set_minor_formatter(plt.NullFormatter())
+
+    linhas_leg = [
+        Line2D([0], [0], color="#2ca02c", marker="o", mec="black", ms=4.6, lw=2.0, label="Pós-choque $S^*(M)$"),
+        Line2D([0], [0], color="#ff7f0e", linestyle="--", lw=1.7, label="Inflexão $S_{\\mathrm{infl}}(M)$"),
+        Line2D([0], [0], color="#1f77b4", marker="s", mec="black", ms=4.3, lw=1.9, label="Recuperação $\\mathrm{RF}_{\\mathrm{bt}}(M)$"),
+        Line2D([0], [0], color="#d62728", linestyle="-.", marker="^", mec="black", ms=4.6, lw=1.9, label="Velocidade $s(M)$ (eixo dir.)"),
+    ]
+    ax_r.legend(handles=linhas_leg, loc="lower left", fontsize=8.1, frameon=True)
+
+    fig.tight_layout()
+    _salvar(fig, caminho)
+
+
+def plot_painel_perfis_m(
+    casos_m: list[dict],
+    N: int,
+    tf: float,
+    caminho: str | Path,
+):
+    """Plota painel 2x3 comparando os perfis S_w(x, t_f) (Exata, LF e Q-LF) para 6 valores de M."""
+    from leicons.problemas import envoltoria_convexa_fluxo
+    from matplotlib.lines import Line2D
+
+    n_casos = len(casos_m)
+    n_cols = 3
+    n_linhas = int(np.ceil(n_casos / n_cols))
+    fig, axes_2d = plt.subplots(
+        n_linhas, n_cols, figsize=(12.6, 3.65 * n_linhas), sharex=True, sharey=True, squeeze=False
+    )
+    axes = axes_2d.ravel()
+
+    estilo_lf_p = {**ESTILO["lf"], "lw": 1.3, "ms": 3.0}
+    estilo_qlf_p = {**ESTILO["qlf"], "lw": 1.4, "ms": 2.9}
+
+    for idx, item in enumerate(casos_m):
+        ax = axes[idx]
+        M = item["M"]
+        prob = item["prob"]
+        x, u_lf, u_qlf = item["x"], item["u_lf"], item["u_qlf"]
+        xlim = prob.x_lim
+
+        x_fino = np.linspace(xlim[0], xlim[1], 1400)
+        u0_fino = prob.u0(x_fino)
+        u_ex = prob.solucao_exata(x_fino, tf)
+
+        env = envoltoria_convexa_fluxo(prob.lei, u_min=prob.uR, u_max=prob.uL, n_pontos=2000)
+        u_star = env["u_estrela"]
+        s_vel = env["vel_choque"]
+        if u_star is None or s_vel is None:
+            s_eff = float(prob.lei.df(np.array([prob.uR]))[0])
+            xs = prob.x0 + s_eff * tf
+            subtitulo = f"$M = {M:g}$ — Rarefação pura ($x_s = {xs:.3f}$)"
+        else:
+            xs = prob.x0 + s_vel * tf
+            subtitulo = f"$M = {M:g}$ ($S^* = {u_star:.3f},\\; x_s = {xs:.3f}$)"
+
+        passo = _passo_marcadores(x, xlim, densidade=20)
+        ax.plot(x_fino, u0_fino, label="dado inicial $S_w(x,0)$", **ESTILO["inicial"])
+        ax.plot(x_fino, u_ex, label="solução exata", **ESTILO["exata"])
+        ax.plot(x, u_lf, markevery=(0, passo), label="Lax-Friedrichs (LF)", **estilo_lf_p)
+        ax.plot(x, u_qlf, markevery=(passo // 2, passo), label="Q-Forma (Q-LF)", **estilo_qlf_p)
+
+        ax.axvline(xs, color="#2ca02c", linestyle=":", lw=1.25, zorder=1)
+        if u_star is not None:
+            ax.axhline(u_star, color="#ff7f0e", linestyle="--", lw=1.05, alpha=0.85, zorder=1)
+
+        ax.set_xlim(*xlim)
+        ax.set_ylim(0.08, 1.12)
+        ax.set_title(subtitulo, fontsize=10.3)
+        if idx >= (n_linhas - 1) * n_cols:
+            ax.set_xlabel("$x$")
+        if idx % n_cols == 0:
+            ax.set_ylabel("$S_w(x, t)$")
+
+    for idx_extra in range(n_casos, len(axes)):
+        axes[idx_extra].axis("off")
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    handles.append(Line2D([0], [0], color="#2ca02c", linestyle=":", lw=1.3))
+    labels.append("frente $x_s$")
+    handles.append(Line2D([0], [0], color="#ff7f0e", linestyle="--", lw=1.1))
+    labels.append("platô pós-choque $S^*$")
+
+    fig.suptitle(
+        f"Buckley–Leverett — Perfis Espaciais em Função da Razão de Viscosidades $M$ ($N={N}$, $t={tf:g}$)",
+        fontsize=12.2,
+        y=0.99,
+    )
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.942),
+        ncol=len(labels),
+        fontsize=9.2,
+        frameon=True,
+    )
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.89))
+    _salvar(fig, caminho)
+
+
+def plot_erros_convergencia_m(
+    linhas_refinamento: list[dict],
+    valores_m: list[float],
+    malhas: list[int],
+    caminho: str | Path,
+    m_crit: float = 112.0 / 13.0,
+):
+    """Plota em 1x2: (a) erro L1 vs M em N=100 e N=1000; (b) ordens empíricas globais p_barra vs M."""
+    from leicons.uteis import calcular_ordem_global
+    from matplotlib.lines import Line2D
+
+    fig, (ax_e, ax_p) = plt.subplots(1, 2, figsize=(12.2, 4.7))
+    m_arr = np.asarray(valores_m, dtype=float)
+    n_grossa, n_fina = malhas[0], malhas[-1]
+
+    cores = {"LF": ESTILO["lf"]["color"], "Q-LF": ESTILO["qlf"]["color"]}
+    marcas = {"LF": "o", "Q-LF": "s"}
+
+    # ---- Painel (a): Erro L1 vs M para malha grossa e refinada ----
+    for metodo in ("LF", "Q-LF"):
+        e_grossa = [
+            next(r["L1"] for r in linhas_refinamento if np.isclose(r["M"], m) and r["N"] == n_grossa and r["metodo"] == metodo)
+            for m in valores_m
+        ]
+        e_fina = [
+            next(r["L1"] for r in linhas_refinamento if np.isclose(r["M"], m) and r["N"] == n_fina and r["metodo"] == metodo)
+            for m in valores_m
+        ]
+        ax_e.loglog(
+            m_arr, e_grossa, color=cores[metodo], marker=marcas[metodo], linestyle="-", lw=1.9, ms=5.2,
+            label=f"{metodo} ($N={n_grossa}$)",
+        )
+        ax_e.loglog(
+            m_arr, e_fina, color=cores[metodo], marker=marcas[metodo], linestyle="--", lw=1.7, ms=4.8, mfc="white",
+            label=f"{metodo} ($N={n_fina}$)",
+        )
+
+    ax_e.axvline(m_crit, color="#b22222", linestyle="-.", lw=1.25, alpha=0.85, zorder=1)
+    ax_e.text(
+        m_crit * 0.93, 2.2e-2, "$M_{\\mathrm{crit}} \\approx 8.62$",
+        color="#8b0000", fontsize=8.4, ha="right", va="center",
+        bbox={"boxstyle": "round,pad=0.16", "facecolor": "white", "edgecolor": "#d9a0a0", "alpha": 0.88},
+    )
+    ax_e.set_title(f"(a) Erro discreto $L^1$ vs. $M$ ($N={n_grossa}$ e $N={n_fina}$)", fontsize=10.8)
+    ax_e.set_xlabel("Razão de viscosidades $M = \\mu_o / \\mu_w$")
+    ax_e.set_ylabel("Erro na norma $L^1$")
+    ax_e.set_xticks(valores_m)
+    ax_e.set_xticklabels([f"{m:g}" for m in valores_m])
+    ax_e.xaxis.set_minor_formatter(plt.NullFormatter())
+    ax_e.set_ylim(3.8e-4, 4.8e-2)
+    ax_e.grid(True, which="both", alpha=0.28)
+    ax_e.legend(loc="lower left", fontsize=8.5, ncol=2, frameon=True)
+
+    # ---- Painel (b): Ordem empírica global p_barra vs M ----
+    estilos_norma = {
+        "L1": {"linestyle": "-", "lw": 1.9},
+        "L2": {"linestyle": "--", "lw": 1.45},
+        "Linf": {"linestyle": ":", "lw": 1.5},
+    }
+    for metodo in ("LF", "Q-LF"):
+        for norma in ("L1", "L2", "Linf"):
+            ordens = []
+            for m in valores_m:
+                regs = [r for r in linhas_refinamento if np.isclose(r["M"], m) and r["metodo"] == metodo]
+                regs.sort(key=lambda r: r["N"])
+                ordens.append(calcular_ordem_global([r["N"] for r in regs], [r[norma] for r in regs]))
+            ax_p.semilogx(
+                m_arr,
+                ordens,
+                color=cores[metodo],
+                marker=marcas[metodo],
+                ms=5.0 if norma == "L1" else 3.9,
+                **estilos_norma[norma],
+            )
+
+    ax_p.axhline(0.0, color="gray", lw=0.8, alpha=0.65, zorder=0)
+    ax_p.axvline(m_crit, color="#b22222", linestyle="-.", lw=1.25, alpha=0.85, zorder=1)
+    ax_p.set_title("(b) Ordem empírica global $\\bar{p}$ vs. $M$ ($N \\in [100, 1000]$)", fontsize=10.8)
+    ax_p.set_xlabel("Razão de viscosidades $M = \\mu_o / \\mu_w$")
+    ax_p.set_ylabel("Ordem empírica global $\\bar{p}$")
+    ax_p.set_xticks(valores_m)
+    ax_p.set_xticklabels([f"{m:g}" for m in valores_m])
+    ax_p.xaxis.set_minor_formatter(plt.NullFormatter())
+    ax_p.set_ylim(-0.40, 1.16)
+    ax_p.grid(True, which="both", alpha=0.28)
+
+    itens_p = [
+        Line2D([0], [0], color=cores["LF"], marker="o", lw=1.8, ms=5.0, label="LF"),
+        Line2D([0], [0], color=cores["Q-LF"], marker="s", lw=1.8, ms=4.8, label="Q-LF"),
+        Line2D([0], [0], color="#222222", linestyle="-", lw=1.8, label="$\\bar{p}_{L^1}$"),
+        Line2D([0], [0], color="#222222", linestyle="--", lw=1.45, label="$\\bar{p}_{L^2}$"),
+        Line2D([0], [0], color="#222222", linestyle=":", lw=1.5, label="$\\bar{p}_{L^\\infty}$"),
+    ]
+    ax_p.legend(handles=itens_p, loc="upper left", ncol=3, fontsize=8.4, frameon=True)
+
+    fig.tight_layout()
+    _salvar(fig, caminho)

@@ -16,7 +16,7 @@ from leicons.animacao import animar_evolucao_bl
 from leicons.uteis import resolver
 
 # ----------------------------- parâmetros ---------------------------------
-N_MALHA = 100
+N_MALHA = 1000
 CFL = 0.9
 X0 = 0.05
 T_ITEM_A = 0.25   # instante avaliado no Item (a) (pausa intermediária na animação)

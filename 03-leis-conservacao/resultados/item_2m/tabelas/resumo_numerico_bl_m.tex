@@ -1,0 +1,22 @@
+\begin{table}[H]
+    \centering
+    \scriptsize
+    \setlength{\tabcolsep}{3.3pt}
+    \renewcommand{\arraystretch}{1.08}
+    \begin{tabular}{r ccccc ccccc c}
+        \toprule
+        & \multicolumn{5}{c}{Lax--Friedrichs (LF)} & \multicolumn{5}{c}{Q-Forma (Q-LF)} & \\
+        \cmidrule(lr){2-6} \cmidrule(lr){7-11}
+        $M$ & $L^1_{100}$ & $L^1_{1000}$ & $\bar{p}_{L^1}$ & $\bar{p}_{L^\infty}$ & $|\Delta M|_{100}$ & $L^1_{100}$ & $L^1_{1000}$ & $\bar{p}_{L^1}$ & $\bar{p}_{L^\infty}$ & $|\Delta M|_{100}$ & $\dfrac{L^1_{\mathrm{LF}}}{L^1_{\mathrm{Q}}}\Big|_{1000}$ \\
+        \midrule
+        $0{,}25$ & 1.83e-02 & 2.61e-03 & $0{,}84$ & $-0{,}04$ & 1.1e-03 & 5.28e-03 & 8.68e-04 & $0{,}77$ & $-0{,}33$ & 5.6e-16 & $3{,}0\times$ \\
+        $0{,}5$ & 1.88e-02 & 2.93e-03 & $0{,}80$ & $-0{,}15$ & 1.1e-03 & 7.11e-03 & 1.14e-03 & $0{,}77$ & $-0{,}20$ & 4.4e-16 & $2{,}6\times$ \\
+        $1$ & 1.86e-02 & 3.38e-03 & $0{,}75$ & $-0{,}10$ & 1.1e-03 & 7.29e-03 & 1.34e-03 & $0{,}76$ & $-0{,}14$ & 5.6e-17 & $2{,}5\times$ \\
+        $2$ & 2.14e-02 & 4.21e-03 & $0{,}70$ & $-0{,}02$ & 1.2e-03 & 7.46e-03 & 1.24e-03 & $0{,}78$ & $-0{,}04$ & 3.9e-16 & $3{,}4\times$ \\
+        $5$ & 2.76e-02 & 6.07e-03 & $0{,}66$ & $0{,}37$ & 1.5e-03 & 5.26e-03 & 9.55e-04 & $0{,}75$ & $0{,}05$ & 3.3e-16 & $6{,}4\times$ \\
+        $10$ & 3.47e-02 & 8.48e-03 & $0{,}62$ & $0{,}33$ & 1.7e-03 & 4.93e-03 & 7.82e-04 & $0{,}80$ & $0{,}57$ & 5.6e-16 & $10{,}8\times$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{Desempenho numérico de LF e Q-LF em função de $M$ ($t = 0{,}25$, $\mathrm{CFL} = 0{,}9$, $N \in \{100, 200, 400, 800, 1000\}$): erros $L^1$ em $N = 100$ e $N = 1000$, ordens empíricas globais $\bar{p}_{L^1}$ e $\bar{p}_{L^\infty}$, desvio de massa $|\Delta M|$ em $N = 100$ e razão de precisão $L^1$ em $N = 1000$.}
+    \label{tab:resumo_numerico_bl_m}
+\end{table}

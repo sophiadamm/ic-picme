@@ -441,3 +441,156 @@ def exportar_resumo_refinamento_bl(
         f.write("\\end{table}\n")
 
 
+def exportar_tabelas_parametro_m(
+    linhas_fisicas: list[dict],
+    linhas_refinamento: list[dict],
+    valores_m: list[float],
+    malhas: list[int],
+    tf: float,
+    cfl: float,
+    pasta_tab: str,
+    pasta_dados: str,
+):
+    """Exporta CSVs e tabelas LaTeX (grandezas físicas exatas e desempenho numérico LF vs Q-LF) do estudo em M."""
+    os.makedirs(pasta_tab, exist_ok=True)
+    os.makedirs(pasta_dados, exist_ok=True)
+
+    def _fmt_v(val: float, dec: int = 3) -> str:
+        return f"{val:.{dec}f}".replace(".", "{,}")
+
+    def _fmt_m(val: float) -> str:
+        if np.isclose(val, 112.0 / 13.0, atol=1e-4):
+            return "$112/13 \\approx 8{,}62$"
+        s = f"{val:g}".replace(".", "{,}")
+        return f"${s}$"
+
+    def _fmt_p(val: float) -> str:
+        if not np.isfinite(val):
+            return "---"
+        if abs(val) < 0.005:
+            val = 0.0
+        s = f"{val:.2f}".replace(".", "{,}")
+        return f"${s}$"
+
+    # 1. CSV e Tabela LaTeX das grandezas físicas e cinemáticas exatas
+    csv_fis = os.path.join(pasta_dados, "resumo_fisico_bl_m.csv")
+    with open(csv_fis, "w", encoding="utf-8") as f:
+        f.write("M,regime,S_infl,S_estrela,salto_choque,f_SR,f_Sestrela,vel_frente,xs_tf,t_bt,rf_bt,amax\n")
+        for r in linhas_fisicas:
+            f.write(
+                f"{r['M']:.6f},{r['regime']},{r['S_infl']:.6f},{r['S_estrela']:.6f},"
+                f"{r['salto']:.6f},{r['f_SR']:.6f},{r['f_Sestrela']:.6f},{r['s']:.6f},"
+                f"{r['xs_tf']:.6f},{r['t_bt']:.6f},{r['rf_bt']:.6f},{r['amax']:.6f}\n"
+            )
+
+    tex_fis = os.path.join(pasta_tab, "resumo_fisico_bl_m.tex")
+    with open(tex_fis, "w", encoding="utf-8") as f:
+        f.write("\\begin{table}[H]\n")
+        f.write("    \\centering\n")
+        f.write("    \\scriptsize\n")
+        f.write("    \\setlength{\\tabcolsep}{4.0pt}\n")
+        f.write("    \\renewcommand{\\arraystretch}{1.08}\n")
+        f.write("    \\begin{tabular}{llccccccc}\n")
+        f.write("        \\toprule\n")
+        f.write(
+            "        $M = \\mu_o/\\mu_w$ & Regime da onda & $S_{\\mathrm{infl}}$ & $S^*$ & "
+            "$\\Delta S$ & $f_w(S_R)\\!\\to\\! f_w(S^*)$ & $s$ & $x_s(0{,}25)$ & $\\mathrm{RF}_{\\mathrm{bt}}$ \\\\\n"
+        )
+        f.write("        \\midrule\n")
+        for r in linhas_fisicas:
+            trans_f = (
+                f"${_fmt_v(r['f_SR'])}$ (cont.)"
+                if r["salto"] < 1e-8
+                else f"${_fmt_v(r['f_SR'])} \\to {_fmt_v(r['f_Sestrela'])}$"
+            )
+            f.write(
+                f"        {_fmt_m(r['M'])} & {r['regime_tex']} & "
+                f"${_fmt_v(r['S_infl'])}$ & ${_fmt_v(r['S_estrela'])}$ & ${_fmt_v(r['salto'])}$ & "
+                f"{trans_f} & ${_fmt_v(r['s'])}$ & ${_fmt_v(r['xs_tf'])}$ & "
+                f"${_fmt_v(100.0 * r['rf_bt'], 1)}\\%$ \\\\\n"
+            )
+        f.write("        \\bottomrule\n")
+        f.write("    \\end{tabular}\n")
+        f.write(
+            "    \\caption{Grandezas exatas da injeção em Buckley--Leverett ($S_L = 1{,}0$, $S_R = 0{,}2$, "
+            "$x_0 = 0{,}05$) em função da razão de viscosidades $M$: ponto de inflexão $S_{\\mathrm{infl}}$, "
+            "estado pós-choque $S^*$, salto frontal $\\Delta S = S^* - S_R$, velocidade da frente $s$, "
+            "posição em $t = 0{,}25$ e fração do óleo inicial recuperada até a irrupção de água em $x = 1$ "
+            "($\\mathrm{RF}_{\\mathrm{bt}}$).}\n"
+        )
+        f.write("    \\label{tab:resumo_fisico_bl_m}\n")
+        f.write("\\end{table}\n")
+
+    # 2. CSV completo do refinamento e Tabela LaTeX comparativa LF vs Q-LF
+    csv_num = os.path.join(pasta_dados, "resumo_refinamento_bl_m.csv")
+    with open(csv_num, "w", encoding="utf-8") as f:
+        f.write("M,metodo,N,dx,tf,cfl,L1,L2,Linf,Sw_contorno,massa_final,massa_esperada,erro_massa\n")
+        for r in linhas_refinamento:
+            f.write(
+                f"{r['M']:.6f},{r['metodo']},{r['N']},{r['dx']:.8e},{tf:.6f},{cfl},"
+                f"{r['L1']:.8e},{r['L2']:.8e},{r['Linf']:.8e},{r['Sw_contorno']:.8f},"
+                f"{r['massa_final']:.10f},{r['massa_esperada']:.10f},{r['erro_massa']:.8e}\n"
+            )
+
+    n_grossa, n_fina = malhas[0], malhas[-1]
+    tex_num = os.path.join(pasta_tab, "resumo_numerico_bl_m.tex")
+    with open(tex_num, "w", encoding="utf-8") as f:
+        f.write("\\begin{table}[H]\n")
+        f.write("    \\centering\n")
+        f.write("    \\scriptsize\n")
+        f.write("    \\setlength{\\tabcolsep}{3.3pt}\n")
+        f.write("    \\renewcommand{\\arraystretch}{1.08}\n")
+        f.write("    \\begin{tabular}{r ccccc ccccc c}\n")
+        f.write("        \\toprule\n")
+        f.write(
+            "        & \\multicolumn{5}{c}{Lax--Friedrichs (LF)} "
+            "& \\multicolumn{5}{c}{Q-Forma (Q-LF)} & \\\\\n"
+        )
+        f.write("        \\cmidrule(lr){2-6} \\cmidrule(lr){7-11}\n")
+        f.write(
+            f"        $M$ & $L^1_{{{n_grossa}}}$ & $L^1_{{{n_fina}}}$ & $\\bar{{p}}_{{L^1}}$ & $\\bar{{p}}_{{L^\\infty}}$ & $|\\Delta M|_{{{n_grossa}}}$ "
+            f"& $L^1_{{{n_grossa}}}$ & $L^1_{{{n_fina}}}$ & $\\bar{{p}}_{{L^1}}$ & $\\bar{{p}}_{{L^\\infty}}$ & $|\\Delta M|_{{{n_grossa}}}$ "
+            f"& $\\dfrac{{L^1_{{\\mathrm{{LF}}}}}}{{L^1_{{\\mathrm{{Q}}}}}}\\Big|_{{{n_fina}}}$ \\\\\n"
+        )
+        f.write("        \\midrule\n")
+
+        for m in valores_m:
+            regs_lf = sorted(
+                [r for r in linhas_refinamento if np.isclose(r["M"], m) and r["metodo"] == "LF"],
+                key=lambda r: r["N"],
+            )
+            regs_q = sorted(
+                [r for r in linhas_refinamento if np.isclose(r["M"], m) and r["metodo"] == "Q-LF"],
+                key=lambda r: r["N"],
+            )
+            rl_g, rl_f = regs_lf[0], regs_lf[-1]
+            rq_g, rq_f = regs_q[0], regs_q[-1]
+
+            p1_lf = calcular_ordem_global([r["N"] for r in regs_lf], [r["L1"] for r in regs_lf])
+            pi_lf = calcular_ordem_global([r["N"] for r in regs_lf], [r["Linf"] for r in regs_lf])
+            p1_q = calcular_ordem_global([r["N"] for r in regs_q], [r["L1"] for r in regs_q])
+            pi_q = calcular_ordem_global([r["N"] for r in regs_q], [r["Linf"] for r in regs_q])
+            razao_f = rl_f["L1"] / rq_f["L1"]
+
+            f.write(
+                f"        {_fmt_m(m)} "
+                f"& {rl_g['L1']:.2e} & {rl_f['L1']:.2e} & {_fmt_p(p1_lf)} & {_fmt_p(pi_lf)} & {rl_g['erro_massa']:.1e} "
+                f"& {rq_g['L1']:.2e} & {rq_f['L1']:.2e} & {_fmt_p(p1_q)} & {_fmt_p(pi_q)} & {rq_g['erro_massa']:.1e} "
+                f"& ${_fmt_v(razao_f, 1)}\\times$ \\\\\n"
+            )
+
+        f.write("        \\bottomrule\n")
+        f.write("    \\end{tabular}\n")
+        malhas_tex = ", ".join(str(n) for n in malhas)
+        tf_tex = f"{tf:g}".replace(".", "{,}")
+        cfl_tex = f"{cfl:g}".replace(".", "{,}")
+        f.write(
+            f"    \\caption{{Desempenho numérico de LF e Q-LF em função de $M$ ($t = {tf_tex}$, "
+            f"$\\mathrm{{CFL}} = {cfl_tex}$, $N \\in \\{{{malhas_tex}\\}}$): erros $L^1$ em $N = {n_grossa}$ "
+            f"e $N = {n_fina}$, ordens empíricas globais $\\bar{{p}}_{{L^1}}$ e $\\bar{{p}}_{{L^\\infty}}$, "
+            f"desvio de massa $|\\Delta M|$ em $N = {n_grossa}$ e razão de precisão $L^1$ em $N = {n_fina}$.}}\n"
+        )
+        f.write("    \\label{tab:resumo_numerico_bl_m}\n")
+        f.write("\\end{table}\n")
+
+
