@@ -95,25 +95,38 @@ def exportar_resumo_item_a(
                 f"{r['massa_final']:.10f},{r['massa_esperada']:.10f},{r['erro_massa']:.8e}\n"
             )
 
+    def _fmt_pt(val: float, fmt: str = ".3g") -> str:
+        return format(val, fmt).replace(".", "{,}")
+
+    rotulos_caso = {
+        "Rarefação Transônica": "Rarefação Pura $(-1{,}0;\\, 1{,}0)$",
+        "Rarefação Pura": "Rarefação Pura $(-1{,}0;\\, 1{,}0)$",
+        "Choque Puro": "Choque Puro $(1{,}5;\\, -0{,}5)$",
+        "Ponto Sônico": "Ponto Sônico $(-1{,}0;\\, 0{,}5)$",
+        "Injeção BL": "Injeção BL ($M = 2{,}0$)",
+    }
+
     caminho_tex = os.path.join(pasta_tab, f"{nome_base}.tex")
     with open(caminho_tex, "w", encoding="utf-8") as f:
-        f.write("\\begin{table}[H]\n")
+        f.write("\\begin{table}[htbp]\n")
         f.write("    \\centering\n")
         f.write("    \\footnotesize\n")
         f.write("    \\begin{tabular}{llcccc}\n")
         f.write("        \\toprule\n")
-        f.write("        Caso & Esquema & Erro $L^1$ & Erro $L^2$ & Erro $L^\\infty$ & $|\\Delta M|$ \\\\\n")
+        col_caso = "Caso $(u_L;\\, u_R)$" if nome_base == "resumo_riemann_item_a" else "Caso"
+        f.write(f"        {col_caso} & Esquema & Erro $L^1$ & Erro $L^2$ & Erro $L^\\infty$ & $|\\Delta M|$ \\\\\n")
         f.write("        \\midrule\n")
         for r in linhas:
+            nome_c = rotulos_caso.get(r["caso"], r["caso"])
             f.write(
-                f"        {r['caso']} & {r['metodo']} & "
+                f"        {nome_c} & {r['metodo']} & "
                 f"{r['L1']:.3e} & {r['L2']:.3e} & {r['Linf']:.3e} & {r['erro_massa']:.2e} \\\\\n"
             )
         f.write("        \\bottomrule\n")
         f.write("    \\end{tabular}\n")
         f.write(
             f"    \\caption{{Erros discretos e conservação de massa {descricao} "
-            f"($N = {N}$, $t = {tf}$, $\\text{{CFL}} = {cfl}$).}}\n"
+            f"($N = {N}$, $t = {_fmt_pt(tf, 'g')}$, $\\mathrm{{CFL}} = {_fmt_pt(cfl, 'g')}$).}}\n"
         )
         f.write(f"    \\label{{tab:{nome_base}}}\n")
         f.write("\\end{table}\n")
@@ -146,28 +159,50 @@ def exportar_resumo_item_b(linhas: list[dict], N: int, cfl: float, pasta_tab: st
                 f"{r['massa_final']:.10f},{r['massa_esperada']:.10f},{r['erro_massa']:.8e}\n"
             )
 
+    fases_nomes = ["Pré-quebra", "Quebra ($T_b$)", "Limite ($t_d$)", "Pós-decaimento"]
+    casos_ordem: list[str] = []
+    for r in linhas:
+        if r["caso"] not in casos_ordem:
+            casos_ordem.append(r["caso"])
+
     caminho_tex = os.path.join(pasta_tab, "resumo_suave_item_b.tex")
     with open(caminho_tex, "w", encoding="utf-8") as f:
-        f.write("\\begin{table}[H]\n")
+        f.write("\\begin{table}[htbp]\n")
         f.write("    \\centering\n")
         f.write("    \\footnotesize\n")
-        f.write("    \\begin{tabular}{lclcccc}\n")
+        f.write("    \\begin{tabular}{llclcccc}\n")
         f.write("        \\toprule\n")
         f.write(
-            "        Caso & $t$ & Esquema & Erro $L^1$ & Erro $L^2$ & "
+            "        Caso & Fase & $t$ & Esquema & Erro $L^1$ & Erro $L^2$ & "
             "Erro $L^\\infty$ & $|\\Delta M|$ \\\\\n"
         )
         f.write("        \\midrule\n")
-        for r in linhas:
-            f.write(
-                f"        {r['caso']} & {r['tf']:.3g} & {r['metodo']} & "
-                f"{r['L1']:.3e} & {r['L2']:.3e} & {r['Linf']:.3e} & {r['erro_massa']:.2e} \\\\\n"
-            )
+        for idx_c, nome_c in enumerate(casos_ordem):
+            sub = [r for r in linhas if r["caso"] == nome_c]
+            tempos_c = []
+            for r in sub:
+                if not any(np.isclose(r["tf"], t0) for t0 in tempos_c):
+                    tempos_c.append(r["tf"])
+            for r in sub:
+                k_f = next((i for i, t0 in enumerate(tempos_c) if np.isclose(r["tf"], t0)), 0)
+                fase_str = fases_nomes[k_f] if k_f < len(fases_nomes) else "---"
+                t_str = f"{r['tf']:.3g}".replace(".", "{,}")
+                if t_str == "1":
+                    t_str = "1{,}0"
+                elif t_str == "3":
+                    t_str = "3{,}0"
+                f.write(
+                    f"        {r['caso']} & {fase_str} & ${t_str}$ & {r['metodo']} & "
+                    f"{r['L1']:.3e} & {r['L2']:.3e} & {r['Linf']:.3e} & {r['erro_massa']:.2e} \\\\\n"
+                )
+            if idx_c < len(casos_ordem) - 1:
+                f.write("        \\midrule\n")
         f.write("        \\bottomrule\n")
         f.write("    \\end{tabular}\n")
+        cfl_pt = f"{cfl:g}".replace(".", "{,}")
         f.write(
-            f"    \\caption{{Erros discretos e conservação de massa para dados iniciais suaves em Burgers "
-            f"($N = {N}$, $\\text{{CFL}} = {cfl}$).}}\n"
+            f"    \\caption{{Erros discretos e conservação de massa nas quatro fases de dados iniciais suaves em Burgers "
+            f"($N = {N}$, $\\mathrm{{CFL}} = {cfl_pt}$).}}\n"
         )
         f.write("    \\label{tab:resumo_suave_item_b}\n")
         f.write("\\end{table}\n")
@@ -239,11 +274,20 @@ def exportar_resumo_item_c(
             return "---"
         if abs(val) < 0.005:
             val = 0.0
-        return f"{val:.2f}"
+        s = f"{val:.2f}".replace(".", "{,}")
+        return f"${s}$"
+
+    def _fmt_pb(val: float) -> str:
+        if not np.isfinite(val):
+            return "---"
+        if abs(val) < 0.005:
+            val = 0.0
+        s = f"{val:.2f}".replace(".", "{,}")
+        return f"$\\mathbf{{{s}}}$"
 
     caminho_tex = os.path.join(pasta_tab, "resumo_refinamento_item_c.tex")
     with open(caminho_tex, "w", encoding="utf-8") as f:
-        f.write("\\begin{table}[H]\n")
+        f.write("\\begin{table}[htbp]\n")
         f.write("    \\centering\n")
         f.write("    \\scriptsize\n")
         f.write("    \\setlength{\\tabcolsep}{3.4pt}\n")
@@ -273,7 +317,10 @@ def exportar_resumo_item_c(
                 if r["caso"] == nome_caso and np.isclose(r["tf"], tf_caso) and r["metodo"] == "Q-LF"
             }
 
-            rotulo_caso = f"\\shortstack[l]{{{nome_caso}\\\\($t={tf_caso:.3g}$)}}"
+            tf_pt = f"{tf_caso:.3g}".replace(".", "{,}")
+            if tf_pt == "1":
+                tf_pt = "1{,}0"
+            rotulo_caso = f"\\shortstack[l]{{{nome_caso}\\\\($t={tf_pt}$)}}"
             n_linhas_bloco = len(malhas) + 1
 
             for k_m, N in enumerate(malhas):
@@ -300,10 +347,10 @@ def exportar_resumo_item_c(
 
             f.write(
                 f"        & $\\bar{{p}}$ "
-                f"& \\multicolumn{{2}}{{c}}{{\\textbf{{{_fmt_p(p1_lf)}}}}} "
-                f"& \\textbf{{{_fmt_p(p2_lf)}}} & \\textbf{{{_fmt_p(pi_lf)}}} "
-                f"& \\multicolumn{{2}}{{c}}{{\\textbf{{{_fmt_p(p1_q)}}}}} "
-                f"& \\textbf{{{_fmt_p(p2_q)}}} & \\textbf{{{_fmt_p(pi_q)}}} & --- \\\\\n"
+                f"& \\multicolumn{{2}}{{c}}{{{_fmt_pb(p1_lf)}}} "
+                f"& {_fmt_pb(p2_lf)} & {_fmt_pb(pi_lf)} "
+                f"& \\multicolumn{{2}}{{c}}{{{_fmt_pb(p1_q)}}} "
+                f"& {_fmt_pb(p2_q)} & {_fmt_pb(pi_q)} & --- \\\\\n"
             )
 
             if idx_c < len(casos_vistos) - 1:
@@ -312,9 +359,10 @@ def exportar_resumo_item_c(
         f.write("        \\bottomrule\n")
         f.write("    \\end{tabular}\n")
         malhas_tex = ", ".join(str(n) for n in malhas)
+        cfl_pt = f"{cfl:g}".replace(".", "{,}")
         f.write(
             f"    \\caption{{Estudo de refinamento de malha ($N \\in \\{{{malhas_tex}\\}}$, "
-            f"$\\mathrm{{CFL}} = {cfl}$): erros discretos, ordem local $p_{{L^1}}$, "
+            f"$\\mathrm{{CFL}} = {cfl_pt}$): erros discretos, ordem local $p_{{L^1}}$, "
             f"ordem empírica global $\\bar{{p}}$ (ajuste log-log em $L^1$, $L^2$ e $L^\\infty$) "
             f"e conservação de massa $|\\Delta M|_{{\\max}} = \\max(|\\Delta M|_{{\\mathrm{{LF}}}}, "
             f"|\\Delta M|_{{\\mathrm{{Q\\text{{-}}LF}}}})$.}}\n"
@@ -393,7 +441,7 @@ def exportar_resumo_refinamento_bl(
 
     caminho_tex = os.path.join(pasta_tab, "resumo_refinamento_bl_item_b.tex")
     with open(caminho_tex, "w", encoding="utf-8") as f:
-        f.write("\\begin{table}[H]\n")
+        f.write("\\begin{table}[htbp]\n")
         f.write("    \\centering\n")
         f.write("    \\scriptsize\n")
         f.write("    \\setlength{\\tabcolsep}{3.8pt}\n")
@@ -485,7 +533,7 @@ def exportar_tabelas_parametro_m(
 
     tex_fis = os.path.join(pasta_tab, "resumo_fisico_bl_m.tex")
     with open(tex_fis, "w", encoding="utf-8") as f:
-        f.write("\\begin{table}[H]\n")
+        f.write("\\begin{table}[htbp]\n")
         f.write("    \\centering\n")
         f.write("    \\scriptsize\n")
         f.write("    \\setlength{\\tabcolsep}{4.0pt}\n")
@@ -535,7 +583,7 @@ def exportar_tabelas_parametro_m(
     n_grossa, n_fina = malhas[0], malhas[-1]
     tex_num = os.path.join(pasta_tab, "resumo_numerico_bl_m.tex")
     with open(tex_num, "w", encoding="utf-8") as f:
-        f.write("\\begin{table}[H]\n")
+        f.write("\\begin{table}[!htbp]\n")
         f.write("    \\centering\n")
         f.write("    \\scriptsize\n")
         f.write("    \\setlength{\\tabcolsep}{3.3pt}\n")

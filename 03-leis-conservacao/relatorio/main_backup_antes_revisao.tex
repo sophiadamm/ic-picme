@@ -1,0 +1,700 @@
+\documentclass[12pt, a4paper]{article}
+
+% Pacotes essenciais
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\usepackage{geometry}
+\geometry{top=3cm, bottom=2cm, left=3cm, right=2cm}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{soul}
+\usepackage[font=small, labelfont=bf, textfont=it, skip=4pt]{caption}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{algorithm,algpseudocode,listings}
+\usepackage{tikz}
+\usepackage{subcaption}
+\usepackage{wrapfig}
+\usetikzlibrary{shapes,arrows.meta,positioning}
+
+% Ajuste compacto de espaçamento para tabelas e figuras
+\setlength{\floatsep}{7pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\intextsep}{7pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{1pt}
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{0.92}
+\graphicspath{{../resultados/introducao/figuras/}{../resultados/item_1a/figuras/}{../resultados/item_1b/figuras/}{../resultados/item_1c/figuras/}{../resultados/item_2a/figuras/}{../resultados/item_2b/figuras/}{../resultados/item_2m/figuras/}{../resultados/item_c/figuras/}{../resultados/item_d/figuras/}}
+
+% Configuração do pacote Minted para códigos mais elegantes
+\usepackage{minted}
+\usemintedstyle{tango} % Outras opções legais: vs, monokai, pastie
+
+% Configuração de links e metadados
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={Relatório IC-PICME - Leis de Conservação},
+}
+
+% Informações do cabeçalho
+\title{\vspace{-2cm}\textbf{Atividade de IC-PICME: Leis de Conservação}}
+\author{
+    Sophia Damm Zogaib Mardones \\
+    \small Universidade Estadual de Campinas (UNICAMP) 
+}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+
+\section{Introdução}
+\label{sec:introducao}
+Poucas ideias científicas atravessaram os muros da academia com tanta força quanto o ditado popular de que \emph{na natureza nada se cria, nada se perde, tudo se transforma}. Embora a formulação literal seja mais uma síntese consagrada pelo uso do que uma citação exata, ela traduz com precisão o espírito da lei de conservação da massa consolidada por Lavoisier e aponta para um dos princípios estruturantes de toda a física matemática. Sempre que a variação de uma grandeza em uma região do espaço depende exclusivamente do que entra e sai por suas fronteiras, a dinâmica do sistema pode ser expressa como uma \emph{lei de conservação}.
+
+A força dessa formulação está na sua capacidade de unificar fenômenos de escalas e naturezas completamente distintas sob uma mesma estrutura matemática. É ela que descreve o avanço de ondas de choque supersônicas na aerodinâmica e na dinâmica de gases, a propagação de ondas de cheia e tsunamis em águas rasas, a formação súbita de congestionamentos no fluxo de tráfego rodoviário e o deslocamento bifásico de óleo por água em reservatórios de petróleo. Em todos esses cenários, a modelagem matemática cumpre um papel decisivo: permite prever velocidades de propagação, tempos de ruptura e balanços de massa em sistemas nos quais experimentos físicos são caros, lentos ou inviáveis.
+
+O que torna esse estudo particularmente desafiador, contudo, é que a não linearidade dessas equações rompe a própria regularidade da solução. Mesmo partindo de estados perfeitamente suaves, ondas mais rápidas alcançam as mais lentas e colapsam em descontinuidades --- os choques --- em tempo finito, ponto em que a formulação diferencial clássica deixa de fazer sentido. No ambiente computacional, essa ruptura impõe um dilema delicado: a máquina precisa avançar através de saltos sem gerar oscilações espúrias, preservar rigorosamente o balanço de massa e, ainda assim, selecionar a única solução fisicamente admissível dentre infinitas soluções matematicamente válidas. Como veremos, obedecer à conservação discreta não basta; escolhas distintas de dissipação numérica podem tanto borrar frentes físicas reais quanto aprisionar soluções matematicamente consistentes, porém fisicamente impossíveis.
+
+Este relatório investiga essa interação entre física, teoria hiperbólica e discretização numérica por meio do confronto entre o esquema clássico de Lax--Friedrichs (LF) e sua Q-forma escalar tipo Roe (Q-LF) aplicados a dois modelos canônicos. Na Seção~\ref{sec:burgers}, estuda-se a equação de Burgers 1D sem viscosidade como protótipo de fluxo estritamente convexo, percorrendo problemas de Riemann, dados iniciais suaves até o \emph{wave breaking} e o refinamento de malha. Na Seção~\ref{sec:buckley_leverett}, abandona-se a convexidade com a equação de Buckley--Leverett para meios porosos, analisando a formação de ondas compostas, o efeito do refinamento, a influência física e numérica da razão de viscosidades $M$ e o cumprimento do balanço local e global de massa.
+\subsection{Leis de Conservação}
+
+Seja $u(x,t)$ a densidade de uma grandeza conservada e $f(u)$ seu fluxo local, o balanço em qualquer intervalo $[x_1,x_2]$ estabelece que a variação temporal da quantidade total iguala o fluxo líquido nas fronteiras:
+\begin{equation}
+    \frac{d}{dt}\int_{x_1}^{x_2} u(x,t)\,dx = f\big(u(x_1,t)\big) - f\big(u(x_2,t)\big).
+    \label{eq:forma_integral}
+\end{equation}
+Onde $u$ é suave, o Teorema Fundamental do Cálculo e a arbitrariedade de $[x_1,x_2]$ conduzem à forma diferencial
+\begin{equation}
+    u_t + f(u)_x = 0.
+    \label{eq:forma_diferencial}
+\end{equation}
+Pela regra da cadeia, \eqref{eq:forma_diferencial} equivale a $u_t + f'(u)u_x = 0$: ao longo das \emph{curvas características} $dx/dt = f'(u)$, vale $du/dt = 0$, de modo que $u$ --- e, logo, a velocidade $f'(u)$ --- permanece constante.
+
+Em modelos não lineares, características mais rápidas alcançam as mais lentas e se cruzam em tempo finito, gerando choques onde~\eqref{eq:forma_diferencial} perde sentido clássico. Amplia-se então o conceito para \emph{soluções fracas}, que satisfazem a forma integral contra funções-teste $\phi \in C_0^1$, dispensando derivadas de $u$~\cite{leveque1990, leveque2002}. Em uma descontinuidade entre $u_L$ e $u_R$, essa formulação impõe a velocidade de Rankine--Hugoniot,
+\begin{equation}
+    s = \frac{f(u_R)-f(u_L)}{u_R-u_L}.
+    \label{eq:rankine_hugoniot}
+\end{equation}
+Como soluções fracas não são únicas, critérios de entropia selecionam a solução fisicamente admissível, como veremos mais à frente~\cite{leveque1990, leveque2002}.
+
+\subsection{Métodos Conservativos}
+
+Em volumes finitos, discretizamos o domínio em $N$ células de centros $x_j$ e largura $\Delta x$. Aproximando a média celular por $U_j^n \approx \frac{1}{\Delta x}\int_{x_{j-1/2}}^{x_{j+1/2}} u(x,t_n)\,dx$, um método explícito é \emph{conservativo} quando reproduz o balanço~\eqref{eq:forma_integral} em cada célula:
+\begin{equation}
+    U_j^{n+1} = U_j^n - \frac{\Delta t}{\Delta x}\big(F_{j+1/2}^n - F_{j-1/2}^n\big),
+    \label{eq:metodo_conservativo}
+\end{equation}
+em que $F_{j+1/2}^n$ é o fluxo numérico na interface $x_{j+1/2}$. Essa forma garante duas propriedades essenciais:
+\begin{itemize}
+    \item \textbf{Conservação discreta:} somando~\eqref{eq:metodo_conservativo} sobre todas as células, os fluxos internos se cancelam aos pares e restam apenas os fluxos de fronteira, conservando a massa total discreta~\cite{leveque2002}.
+    \item \textbf{Solução fraca correta:} pelo Teorema de Lax--Wendroff, se um método conservativo e consistente (fluxo Lipschitz contínuo com $F(c,c) = f(c)$) converge ao refinar a malha, o limite é necessariamente uma solução fraca~\cite{leveque1990, holden2015}.
+\end{itemize}
+Em regimes suaves, esquemas não conservativos podem atingir a mesma ordem de precisão de métodos conservativos equivalentes, mas diante de choques podem convergir para descontinuidades com velocidade incorreta, violando~\eqref{eq:rankine_hugoniot}~\cite{leveque2002}. Por isso, adotamos exclusivamente métodos conservativos.
+
+\subsubsection*{Q-Forma e Difusão Artificial}
+\label{sec:q_form}
+
+Para especificar~\eqref{eq:metodo_conservativo}, é preciso escolher o fluxo numérico $F_{j+1/2}^n$. A média aritmética simples, $\frac{1}{2}\big(f(U_j^n) + f(U_{j+1}^n)\big)$, leva ao esquema centrado (FTCS), incondicionalmente instável para leis de conservação hiperbólicas~\cite{leveque2002, thomas1995}.
+
+Adiciona-se então um termo de difusão numérica (viscosidade artificial) que amortece modos oscilatórios de alta frequência sem quebrar a conservação~\cite{leveque2002}. A família geral de fluxos conservativos de três pontos pode ser escrita na \emph{Q-forma}~\cite{leveque2002}:
+\begin{equation}
+    F_{j+1/2}^n = \frac{1}{2}\big(f(U_j^n) + f(U_{j+1}^n)\big) - \frac{1}{2}Q_{j+1/2}\big(U_{j+1}^n - U_j^n\big),
+    \label{eq:q_form}
+\end{equation}
+combinando transporte centrado com dissipação proporcional ao salto $U_{j+1}^n - U_j^n$, controlada por $Q_{j+1/2} \ge 0$. Para estabilidade sem oscilações, deve-se ter $Q_{j+1/2} \in \big[|\tilde{a}_{j+1/2}|,\; \frac{\Delta x}{\Delta t}\big]$, onde $\tilde{a}_{j+1/2}$ é a velocidade efetiva da onda na interface: abaixo do piso $|\tilde{a}_{j+1/2}|$ a dissipação não contém a instabilidade centrada; acima do teto $\frac{\Delta x}{\Delta t}$, a própria difusão explícita desestabiliza o passo temporal.
+
+Comparamos neste trabalho os dois esquemas nos extremos desse intervalo:
+\begin{itemize}
+    \item \textbf{Lax--Friedrichs clássico (LF):} adota o teto $Q_{j+1/2} = \frac{\Delta x}{\Delta t}$, aplicando viscosidade global uniforme determinada apenas pela razão de malha~\cite{leveque2002}. Substituindo em~\eqref{eq:metodo_conservativo}, o termo central $U_j^n$ se cancela --- desacoplando as submalhas de paridade $(j+n)$ par e ímpar --- e obtém-se
+    \begin{equation}
+        U_j^{n+1} = \frac{1}{2}\big(U_{j-1}^n + U_{j+1}^n\big) - \frac{\Delta t}{2\Delta x}\big(f(U_{j+1}^n) - f(U_{j-1}^n)\big).
+        \label{eq:lf}
+    \end{equation}
+    \item \textbf{Q-forma escalar de Lax--Friedrichs (Q-LF):} adota o piso $Q_{j+1/2} = |\tilde{a}_{j+1/2}|$, gerando o fluxo tipo Roe~\cite{leveque1990}
+    \begin{equation}
+        F_{j+1/2}^n = \frac{1}{2}\big(f(U_j^n) + f(U_{j+1}^n)\big) - \frac{1}{2}|\tilde{a}_{j+1/2}|\big(U_{j+1}^n - U_j^n\big),
+        \label{eq:qlf}
+    \end{equation}
+    em~\eqref{eq:metodo_conservativo}, com velocidade média de Roe na interface
+    \begin{equation}
+        \tilde{a}_{j+1/2} =
+        \begin{cases}
+            \dfrac{f(U_{j+1}^n) - f(U_j^n)}{U_{j+1}^n - U_j^n}, & \text{se } U_{j+1}^n \neq U_j^n, \\[0.8em]
+            f'(U_j^n), & \text{se } U_{j+1}^n = U_j^n.
+        \end{cases}
+        \label{eq:roe}
+    \end{equation}
+\end{itemize}
+Expandindo~\eqref{eq:metodo_conservativo}--\eqref{eq:q_form} em série de Taylor, obtém-se a \emph{equação modificada}~\cite{leveque2002, morton2005}
+\begin{equation}
+    u_t + f(u)_x = D\,u_{xx}, \qquad D = \frac{\Delta x}{2}\Big(Q - \tilde{a}^2\frac{\Delta t}{\Delta x}\Big),
+    \label{eq:eq_modificada}
+\end{equation}
+que evidencia a precisão formal de primeira ordem ($D \propto \Delta x$ sob razão de malha fixa) e contrasta os dois mecanismos dissipativos. Sendo $\nu_{\mathrm{loc}} = \tilde{a}\,\Delta t/\Delta x$, o LF impõe $D_{\mathrm{LF}} = \frac{\Delta x^2}{2\Delta t}(1-\nu_{\mathrm{loc}}^2)$, mantendo difusão elevada inclusive onde $\tilde{a} = 0$ ou a solução é constante; já o Q-LF resulta em $D_{\mathrm{Q}} = \frac{\Delta x}{2}|\tilde{a}|(1-|\nu_{\mathrm{loc}}|)$, adaptando a dissipação à velocidade local da onda, mas anulando-a completamente em pontos sônicos ($\tilde{a} = 0$).
+
+\subsubsection*{Condição CFL}
+\label{sec:cfl}
+
+Em um esquema explícito de três pontos como~\eqref{eq:metodo_conservativo}, o \emph{domínio de dependência numérico} avança uma célula ($\Delta x$) por passo ($\Delta t$), enquanto o \emph{domínio físico} da EDP propaga informação com velocidade máxima $a_{\max} = \max_u |f'(u)|$~\cite{leveque1990, thomas1995, morton2005}. A condição de Courant--Friedrichs--Lewy (CFL) exige que o domínio numérico contenha o físico para haver convergência~\cite{leveque1990, thomas1995}, impondo $a_{\max}\Delta t \le \Delta x$:
+\begin{equation}
+    \nu = \frac{\Delta t}{\Delta x}\max_u |f'(u)| \le 1.
+    \label{eq:cfl}
+\end{equation}
+Como $f'(u)$ varia no espaço e no tempo em problemas não lineares, fixamos $\mathrm{CFL} = 0{,}9$ e ajustamos $\Delta t = \mathrm{CFL}\,\Delta x / a_{\max}$ a cada passo, garantindo estabilidade com margem abaixo do limite unitário. Conforme veremos na Seção~\ref{sec:buckley_leverett}, a forma como $a_{\max}$ é estimado deixa de ser trivial quando o fluxo perde convexidade.
+
+\subsection{Ambiente Computacional e Métricas de Avaliação}
+
+As implementações foram desenvolvidas em Python (NumPy e Matplotlib) no pacote \texttt{leicons} (\path{src/leicons}), estruturado nos módulos \path{problemas.py}, \path{metodos.py}, \path{uteis.py} e \path{plotagem.py}. Os scripts em \path{experimentos/} geram automaticamente as figuras e tabelas em \path{resultados/} importadas neste relatório (código-fonte em \url{https://github.com/sophiadamm/ic-picme/tree/main/03-leis-conservacao}). Adota-se malha uniforme de volumes finitos, passo adaptativo via~\eqref{eq:cfl} ($\mathrm{CFL} = 0{,}9$) e células fantasmas por extrapolação de ordem zero nas bordas (salvo no caso periódico). Avaliamos cada simulação por:
+\begin{itemize}
+    \item \textbf{Erros discretos contra a solução exata $u(x_j, t_f)$:} a norma $L^1$ ($\Delta x \sum_j |U_j - u(x_j,t_f)|$), métrica natural em leis de conservação por medir a área integrada do erro e convergir mesmo com choques; a norma $L^2$ ($\big[\Delta x \sum_j |U_j - u(x_j,t_f)|^2\big]^{1/2}$), que dá maior peso a desvios localizados em quinas e camadas de transição; e a norma $L^\infty$ ($\max_j |U_j - u(x_j,t_f)|$), que mede o pior erro pontual (sensível a artefatos locais, mas sem convergir a zero em descontinuidades).
+    \item \textbf{Balanço de massa ($|\Delta M|$):} desvio absoluto entre a massa final $\Delta x \sum_j U_j$ e o valor esperado pelo fluxo de fronteira, aferindo a conservação discreta de~\eqref{eq:metodo_conservativo}.
+\end{itemize}
+
+Para alguns experimentos numéricos, foram feitas animações de acompanhamento temporal das soluções, que podem ser verificadas diretamente em \url{https://github.com/sophiadamm/ic-picme/blob/main/03-leis-conservacao/page_animations.md}.
+
+\section{Equação de Burgers 1D Sem Viscosidade -- Estudo de um Fluxo Convexo}
+\label{sec:burgers}
+
+Os primeiros experimentos analisam a equação de Burgers 1D sem viscosidade, obtida tomando o fluxo estritamente convexo $f(u) = \frac{1}{2}u^2$ em~\eqref{eq:forma_diferencial}:
+\begin{equation}
+    u_t + \left(\frac{1}{2}u^2\right)_x = 0.
+    \label{eq:burgers}
+\end{equation}
+Em regiões suaves, \eqref{eq:burgers} reescreve-se como $u_t + u\,u_x = 0$, de modo que a velocidade característica coincide com a própria solução ($f'(u) = u$), as características são retas $x(t) = \xi + u_0(\xi)t$~\cite{leveque1990} e a velocidade de Roe~\eqref{eq:roe} simplifica-se exatamente na média aritmética $\tilde{a}_{j+1/2} = \frac{1}{2}(U_j^n + U_{j+1}^n)$. No Problema de Riemann ($u_L$ para $x < x_0$ e $u_R$ para $x \ge x_0$), a monotonicidade estrita de $f'(u)$ restringe a solução a apenas dois regimes elementares:
+\begin{itemize}
+    \item \textbf{Onda de choque ($u_L > u_R$):} características à esquerda viajam mais rápido e se cruzam com as da direita, formando uma descontinuidade que, por~\eqref{eq:rankine_hugoniot}, propaga-se com velocidade
+    \begin{equation}
+        s = \frac{\frac{1}{2}u_R^2 - \frac{1}{2}u_L^2}{u_R - u_L} = \frac{u_L + u_R}{2}.
+        \label{eq:choque_burgers}
+    \end{equation}
+    \item \textbf{Onda de rarefação ($u_L < u_R$):} características divergem e abrem um leque ($x_0 + u_L t < x < x_0 + u_R t$) preenchido continuamente por $u(x,t) = \frac{x - x_0}{t}$~\cite{leveque1990}.
+\end{itemize}
+
+Para $u_L < u_R$, tanto a rarefação contínua quanto um choque de expansão com velocidade~\eqref{eq:choque_burgers} são soluções fracas~\cite{leveque2002}. Para selecionar a única solução fisicamente admissível, impõe-se a condição de entropia de Lax~\cite{leveque1990}:
+\begin{equation}
+    f'(u_L) > s > f'(u_R) \iff u_L > \frac{u_L + u_R}{2} > u_R,
+    \label{eq:lax-entropia}
+\end{equation}
+exigindo que as características entrem no choque, nunca emerjam dele. Isso descarta o choque de expansão e define univocamente a solução de entropia de Burgers:
+\begin{equation}
+    u(x,t) =
+    \begin{cases}
+        \begin{aligned}
+            &\begin{cases}
+                u_L, & x < x_0 + st, \\
+                u_R, & x > x_0 + st,
+            \end{cases}
+        \end{aligned} & \text{se } u_L > u_R \text{ (choque)}, \\[2.2em]
+        \begin{aligned}
+            &\begin{cases}
+                u_L, & x \le x_0 + u_L t, \\
+                \dfrac{x - x_0}{t}, & x_0 + u_L t < x < x_0 + u_R t, \\
+                u_R, & x \ge x_0 + u_R t,
+            \end{cases}
+        \end{aligned} & \text{se } u_L < u_R \text{ (rarefação)}.
+    \end{cases}
+    \label{eq:sol_exata_burgers}
+\end{equation}
+
+\subsection{Problemas de Riemann}
+\label{sec:item_a}
+
+\paragraph{Experimento.} Resolvemos~\eqref{eq:burgers} em $[-2,2]$ com $x_0=0$, $N=100$ células, $t_f=0{,}4$ e $\mathrm{CFL}=0{,}9$, via LF~\eqref{eq:lf} e Q-LF~\eqref{eq:qlf}, nos três casos da Tabela~\ref{tab:casos_riemann}. A Tabela~\ref{tab:resumo_riemann_item_a} consolida os erros frente a~\eqref{eq:sol_exata_burgers} e confirma conservação discreta exata até precisão de máquina ($|\Delta M| \le 7{,}1\times 10^{-17}$) nos três casos.
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \begin{tabular}{lccl}
+        \toprule
+        Caso & $u_L$ & $u_R$ & Solução exata \\
+        \midrule
+        Rarefação pura & $-1{,}0$ & $1{,}0$ & rarefação simétrica com ponto sônico ($u=0$) \\
+        Choque puro & $1{,}5$ & $-0{,}5$ & choque com $s=0{,}5$ \\
+        Ponto sônico & $-1{,}0$ & $0{,}5$ & rarefação transônica assimétrica \\
+        \bottomrule
+    \end{tabular}
+    \caption{Problemas de Riemann considerados no Item a.}
+    \label{tab:casos_riemann}
+\end{table}
+
+\input{../resultados/item_1a/tabelas/resumo_riemann_item_a.tex}
+
+\subsubsection{Rarefação pura}
+
+Para $u_L=-1 < u_R=1$, a solução exata é uma rarefação contínua centrada que cruza o ponto sônico $u=0$ em $x=0$ (Figura~\ref{fig:rarefacao}).
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.42\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_rarefacao_transonica.png}
+        \caption{Domínio completo.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_rarefacao_transonica_zoom.png}
+        \caption{Detalhe da região da onda.}
+    \end{subfigure}
+    \caption{Rarefação pura ($u_L=-1$, $u_R=1$, $N=100$, $t=0{,}4$): solução exata e esquemas LF e Q-LF.}
+    \label{fig:rarefacao}
+\end{figure}
+
+\paragraph{LF: perfil em degraus e dissipação nas quinas.} O LF acompanha a inclinação do leque exato, mas exibe patamares de duas células de largura em vez da reta $u = x/t$, consequência direta do desacoplamento par/ímpar em~\eqref{eq:lf}: as duas submalhas evoluem quase independentemente e só se acoplam pela dissipação. Além disso, a viscosidade global uniforme $D_{\mathrm{LF}}$ de~\eqref{eq:eq_modificada} suaviza as quinas em $x = \pm 0{,}4$, antecipando a saída de $u=-1$ e atrasando a chegada a $u=1$. Pela simetria e conservação do fluxo, o espalhamento não desloca o ponto sônico, e o perfil cruza $(0,0)$ exatamente.
+
+\paragraph{Q-LF: choque de expansão estacionário.} O Q-LF mantém o salto inicial intacto em $x=0$. Na interface central, a velocidade de Roe é $\tilde{a} = \frac{-1+1}{2} = 0$, anulando a dissipação ($D_{\mathrm{Q}} = 0$); como $f(-1) = f(1) = \tfrac{1}{2}$ e os demais estados vizinhos são idênticos, nenhum fluxo líquido altera a solução. Pelo Teorema de Lax--Wendroff, o perfil estacionário é uma solução fraca válida (satisfaz~\eqref{eq:rankine_hugoniot} com $s=0$), mas viola a condição de entropia de Lax ($f'(u_L) = -1 < s = 0 < f'(u_R) = 1$), expondo a falha estrutural do piso $Q = |\tilde{a}|$ sem dissipação residual no ponto sônico.
+
+\paragraph{Métricas.} Na Tabela~\ref{tab:resumo_riemann_item_a} (\emph{Rarefação Transônica}), o erro $L^1$ do Q-LF ($0{,}400$, contra $0{,}105$ do LF) coincide exatamente com a área geométrica entre o degrau inicial e o leque exato (dois triângulos de área $\tfrac{1}{2}\cdot 0{,}4\cdot 1 = 0{,}2$), confirmando que o esquema não corrige nada do dado inicial. Notavelmente, o Q-LF conserva massa com $|\Delta M| = 0$ e ainda assim converge para uma solução fisicamente inadmissível, ilustrando que conservação e consistência não bastam sem condição de entropia.
+
+\subsubsection{Choque puro}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.43\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_choque_puro.png}
+        \caption{Domínio completo.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.47\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_choque_puro_zoom.png}
+        \caption{Detalhe da região do choque.}
+    \end{subfigure}
+    \caption{Choque puro ($u_L=1{,}5$, $u_R=-0{,}5$, $N=100$, $t=0{,}4$): solução exata e esquemas LF e Q-LF.}
+    \label{fig:choque}
+\end{figure}
+
+\paragraph{Análise.} Na Figura~\ref{fig:choque}, os dois esquemas posicionam a frente corretamente em $x_s = 0{,}2$, reflexo direto da forma conservativa~\eqref{eq:metodo_conservativo}. A diferença reside na espessura da camada de transição: o Q-LF resolve o salto em duas a três células em torno de $x_s = 0{,}2$, enquanto o LF o espalha por cerca de seis células e reproduz o mesmo perfil escalonado decorrente do desacoplamento par/ímpar.
+
+\paragraph{Métricas.} Na Tabela~\ref{tab:resumo_riemann_item_a} (\emph{Choque Puro}), o Q-LF supera o LF nas três normas ($L^1$ cerca de $5{,}5\times$ menor) porque ambos capturam a frente sem falha de entropia; assim, a menor dissipação do Q-LF estreita a camada de transição e reduz o erro de forma consistente.
+
+\subsubsection{Ponto sônico}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.43\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_ponto_sonico.png}
+        \caption{Domínio completo.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.47\textwidth}
+        \includegraphics[width=\textwidth]{ex1a_ponto_sonico_zoom.png}
+        \caption{Detalhe da região do ponto sônico.}
+    \end{subfigure}
+    \caption{Rarefação transônica ($u_L=-1$, $u_R=0{,}5$, $N=100$, $t=0{,}4$): solução exata e esquemas LF e Q-LF.}
+    \label{fig:sonico}
+\end{figure}
+
+\paragraph{LF vs.\ choque de expansão parcial no Q-LF.} Na Figura~\ref{fig:sonico}, o LF atravessa $u=0$ continuamente ao longo do leque $[-0{,}4, 0{,}2]$, repetindo o mesmo perfil espacial já verificado. O Q-LF, por sua vez, reflete a assimetria do próprio problema, com $u=0$ deslocado do centro do salto: inicialmente, $\tilde{a}_0 = \frac{-1+0{,}5}{2} = -0{,}25 \neq 0$ gera fluxo e dissipação à esquerda, permitindo abrir parcialmente o trecho $u \in [-1, -0{,}5]$. Contudo, o esquema trava em um salto estacionário entre $-0{,}5$ e $0{,}5$ em $x=0$ quando os estados adjacentes se equilibram em $\pm 0{,}5$ e anulam $\tilde{a}$, aprisionando um choque de expansão parcial. Ao longo da rampa esquerda, a dissipação residual ainda suaviza levemente a transição e o encaixe com a região do salto.
+
+\paragraph{Métricas.} Na Tabela~\ref{tab:resumo_riemann_item_a} (\emph{Ponto Sônico}), a vantagem do LF em $L^1$ cai de $3{,}8\times$ (rarefação na Figura~\ref{fig:rarefacao}) para apenas $1{,}3\times$, pois fora do salto espúrio o Q-LF acompanha a rampa esquerda com menos difusão que o LF. Já as normas sensíveis a erros concentrados denunciam a falha: o erro $L^\infty$ do Q-LF é o dobro do obtido pelo LF.
+
+\subsection{Dados Iniciais Suaves}
+\label{sec:item_b}
+
+\subsubsection{Cruzamento de Características, Hopf--Lax e Decaimento Pós-Choque}
+\label{sec:tempo_quebra}
+\label{sec:hopf_lax}
+\label{sec:dissipacao}
+
+Mesmo um dado inicial suave $u_0(x)$ pode gerar descontinuidades. Ao longo das características $x = \xi + u_0(\xi)t$, o gradiente da solução é
+\begin{equation}
+    u_x(x,t) = \frac{u_0'(\xi)}{1 + t\,u_0'(\xi)}.
+    \label{eq:gradiente_burgers}
+\end{equation}
+Onde $u_0' < 0$, o denominador se anula em algum instante; o primeiro deles é o \emph{tempo de quebra} (\emph{wave breaking})~\cite{leveque1990, bendaas2018},
+\begin{equation}
+    T_b = \frac{-1}{\min_{x} u_0'(x)},
+    \label{eq:tempo_quebra}
+\end{equation}
+a partir do qual surge um choque regido pela condição de entropia~\eqref{eq:lax-entropia}.
+
+Para $t > T_b$, a relação característica torna-se multivalorada; construímos então a referência exata pela formulação variacional de Hopf--Lax (limite de viscosidade nula de Cole--Hopf)~\cite{noullez1994, ohwada2009}. Com $u = -\partial_x\psi$ e $\psi(a,0) = -\int^a u_0(s)\,ds$,
+\begin{equation}
+    \psi(x,t) = \max_{a \in \mathbb{R}} \left[ \psi(a,0) - \frac{(x - a)^2}{2t} \right], \qquad u(x,t) = \frac{x - a(x)}{t} = u_0\big(a(x)\big),
+    \label{eq:hopf_lax}
+\end{equation}
+em que $a(x)$ é o ponto que realiza o máximo. Os saltos de $a(x)$ correspondem aos choques, de modo que a solução de entropia é selecionada automaticamente. Como $a(x)$ é monótona não decrescente, avalia-se~\eqref{eq:hopf_lax} por divisão e conquista em $\mathcal{O}(N\log_2 N)$~\cite{noullez1994} (\texttt{solucao\_exata} em \path{problemas.py}).
+
+Para interpretar os resultados, é essencial separar a \emph{atenuação física} da dissipação numérica. Após a formação do choque, a própria solução exata perde amplitude, embora conserve a massa~\cite{leveque1990}. Essa perda não começa em $T_b$, quando o choque nasce com salto nulo, mas apenas no \emph{tempo de decaimento} $t_d \ge T_b$, quando o choque alcança o valor máximo $u_0(a_{\max})$ (\texttt{calcular\_tempo\_decaimento} em \path{problemas.py}):
+\begin{equation}
+    t_d = \inf_{a > a_{\max}} \frac{(a - a_{\max})^2}{2\displaystyle\int_{a_{\max}}^{a} \big(u_0(a_{\max}) - u_0(s)\big)\,ds}.
+    \label{eq:tempo_decaimento}
+\end{equation}
+Isso organiza a dinâmica em quatro fases: pré-quebra ($t < T_b$), quebra ($t = T_b$), limite antes do decaimento ($t = t_d$, salto máximo) e pós-decaimento ($t > t_d$).
+
+\paragraph{Experimento.} Simulamos~\eqref{eq:burgers} em $[0,2\pi]$ com $N=100$ e $\mathrm{CFL}=0{,}9$, via LF~\eqref{eq:lf} e Q-LF~\eqref{eq:qlf}, para dois perfis avaliados nas quatro fases (Tabela~\ref{tab:casos_suaves}):
+\begin{itemize}
+    \item \textbf{Seno ($u_0(x) = \sin x$, contorno periódico):} $\min_x \cos x = -1$ em $x_b = \pi$ fornece $T_b = 1{,}0$ por~\eqref{eq:tempo_quebra}; com $a_{\max} = \pi/2$, o ínfimo em~\eqref{eq:tempo_decaimento} ocorre em $a = 3\pi/2$ e resulta em $t_d = \pi/2 \approx 1{,}571$, quando a crista atinge o choque estacionário em $x = \pi$.
+    \item \textbf{Pulso gaussiano ($u_0(x) = \exp\big(-10(x-\pi)^2\big)$, extrapolação nas bordas):} $u_0''(x) = 0$ localiza a inflexão frontal em $x = \pi + 1/\sqrt{20}$, onde $\min_x u_0'(x) = -\sqrt{20}\,e^{-1/2}$ fornece $T_b = \frac{\sqrt{e}}{2\sqrt{5}} \approx 0{,}369$ (quebra em $x_b = \pi + 1/\sqrt{5} \approx 3{,}59$), enquanto a minimização de~\eqref{eq:tempo_decaimento} para $a_{\max} = \pi$ dá $t_d \approx 0{,}551$.
+\end{itemize}
+
+A Tabela~\ref{tab:resumo_suave_item_b} reúne as métricas; em todos os casos a massa é conservada até a precisão de máquina.
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \begin{tabular}{lcccc}
+        \toprule
+        Caso & 1. Pré-quebra & 2. Quebra ($T_b$) & 3. Limite ($t_d$) & 4. Pós-decaimento \\
+        \midrule
+        Seno & $t=0{,}5$ & $t=1{,}0$ & $t=\pi/2\approx1{,}57$ & $t=3{,}0$ \\
+        Pulso gaussiano & $t=0{,}2$ & $t\approx0{,}369$ & $t\approx0{,}551$ & $t=1{,}0$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{As quatro fases temporais analisadas no Item b.}
+    \label{tab:casos_suaves}
+\end{table}
+
+\input{../resultados/item_1b/tabelas/resumo_suave_item_b.tex}
+
+\subsubsection{Seno}
+\label{sec:seno}
+
+\paragraph{Evolução física.} O perfil se inclina em torno de $x=\pi$ até formar um choque estacionário, mantendo amplitude unitária até $t_d$ (Figura~\ref{fig:seno_evolucao}). Somente depois disso a amplitude exata cai, rumo a um perfil em dente de serra. Assim, a queda observada em $t=3$ é majoritariamente física.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{ex1b_seno_evolucao.png}
+    \caption{Seno ($N=100$): evolução nas quatro fases (pré-quebra, \emph{wave breaking}, limite antes do decaimento e pós-decaimento). Animação completa: \url{https://github.com/sophiadamm/ic-picme/blob/main/03-leis-conservacao/resultados/item_1b/animacoes/ex1b_seno_evolucao.gif}.}
+    \label{fig:seno_evolucao}
+\end{figure}
+
+\begin{wrapfigure}[13]{r}{0.41\textwidth}
+    \vspace{-12pt}
+    \centering
+    \includegraphics[width=\linewidth]{ex1b_seno_zoom.png}
+    \caption{Detalhe da região do choque no seno pós-decaimento ($N=100$, $t=3$).}
+    \label{fig:seno_final}
+    \vspace{-10pt}
+\end{wrapfigure}
+
+\paragraph{Perfis numéricos.} O LF achata levemente os extremos e espalha o choque por cerca de cinco células, reduzindo o pico além do que a física prevê (Figura~\ref{fig:seno_final}). O Q-LF captura o choque em uma ou duas células, sem oscilações. Note que aqui também $\tilde{a} = 0$ na interface central, como na rarefação do Item~a, mas agora o salto vai de positivo para negativo: ele satisfaz a condição de entropia, sustentando um choque estacionário fisicamente admissível.
+
+\paragraph{Métricas.} Na Tabela~\ref{tab:resumo_suave_item_b} (\emph{Seno}), o Q-LF supera o LF em todas as normas e fases. A maior vantagem ocorre em $t_d$, justamente quando o salto é máximo e, portanto, o efeito dissipativo do LF custa mais caro.
+
+\subsubsection{Pulso gaussiano}
+\label{sec:gaussiana}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{ex1b_exponencial_evolucao.png}
+    \caption{Pulso gaussiano ($N=100$): evolução nas quatro fases (pré-quebra, \emph{wave breaking}, limite antes do decaimento e pós-decaimento). Animação completa: \url{https://github.com/sophiadamm/ic-picme/blob/main/03-leis-conservacao/resultados/item_1b/animacoes/ex1b_exponencial_evolucao.gif}.}
+    \label{fig:gauss_evolucao}
+\end{figure}
+
+\begin{wrapfigure}[14]{r}{0.41\textwidth}
+    \vspace{-12pt}
+    \centering
+    \includegraphics[width=\linewidth]{ex1b_exponencial_zoom.png}
+    \caption{Detalhe da região do choque no pulso gaussiano pós-decaimento ($N=100$, $t=1$).}
+    \label{fig:gauss_final}
+    \vspace{-10pt}
+\end{wrapfigure}
+
+\paragraph{Choque móvel e dissipação no topo.} Diferentemente do seno, o choque agora avança para a direita, pois há $u=0$ à sua frente (Figuras~\ref{fig:gauss_evolucao} e~\ref{fig:gauss_final}). O LF atenua a crista já antes de $t_d$ e espalha massa para os dois lados do pulso, pois sua dissipação atua mesmo onde $u \approx 0$. O Q-LF praticamente não dissipa nessa região e confina o choque a duas células, mas ainda arredonda o pico: como a onda se move, $\tilde{a} \neq 0$ e a difusão numérica não se anula.
+
+\paragraph{Métricas.} O Q-LF continua melhor, porém com vantagem menor que no seno, sobretudo em $L^\infty$, por causa do pico arredondado. Para os dois esquemas, o erro é máximo em $t_d$ e diminui depois, acompanhando a redução física do salto.
+
+\subsection{Estudo de Refinamento de Malha}
+\label{sec:item_c}
+
+\paragraph{Experimento.} Repetimos os cinco problemas dos Itens~a ($t = 0{,}4$) e~b (avaliados no instante de quebra $t = T_b$) na sequência de malhas $N \in \{100, 200, 400, 800, 1000\}$ com $\mathrm{CFL} = 0{,}9$, via LF e Q-LF. Nas normas $L^r$ ($r \in \{1, 2, \infty\}$), medimos tanto a ordem empírica local entre malhas consecutivas $N_{k-1} < N_k$,
+\begin{equation}
+    p_{L^r}^{(k)} = \frac{\ln\!\big(E_{L^r}(N_{k-1}) / E_{L^r}(N_k)\big)}{\ln(N_k / N_{k-1})},
+    \label{eq:ordem_empirica}
+\end{equation}
+quanto a ordem global $\bar{p}_{L^r}$ por regressão linear log-log sobre as cinco malhas, que filtra oscilações de alinhamento subcelular (mais sensíveis no passo curto $800 \to 1000$). A Figura~\ref{fig:painel_refinamento} contrapõe os perfis em $N=100$ e $N=1000$, enquanto a Tabela~\ref{tab:resumo_refinamento_item_c} e a Figura~\ref{fig:convergencia_refinamento} reúnem erros, ordens e conservação de massa.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.86\textwidth]{ex1c_painel_refinamento.png}
+    \caption{Comparação direta entre malha grossa ($N = 100$, painéis superiores) e refinada ($N = 1000$, painéis inferiores) nos cinco experimentos de Burgers, mantendo a mesma janela de zoom por coluna.}
+    \label{fig:painel_refinamento}
+\end{figure}
+
+\input{../resultados/item_1c/tabelas/resumo_refinamento_item_c.tex}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.78\textwidth]{ex1c_convergencia.png}
+    \caption{Decaimento log-log dos erros discretos $L^1$, $L^2$ e $L^\infty$ em função de $N \in \{100, 200, 400, 800, 1000\}$ para LF e Q-LF nos cinco experimentos, comparados às inclinações de referência $\mathcal{O}(N^{-1})$ e $\mathcal{O}(N^{-1/2})$.}
+    \label{fig:convergencia_refinamento}
+\end{figure}
+
+A pergunta central do refinamento é: os defeitos observados em $N=100$ são apenas falta de resolução ou são próprios do esquema? A Figura~\ref{fig:painel_refinamento} e a Tabela~\ref{tab:resumo_refinamento_item_c} permitem separar os dois casos.
+
+\paragraph{1. O que o refinamento corrige.} Com CFL fixa, os coeficientes $D_{\mathrm{LF}}$ e $D_{\mathrm{Q}}$ são proporcionais a $\Delta x$. Assim, no LF os degraus se tornam imperceptíveis, as quinas se ajustam ao leque exato e o choque se estreita. No Q-LF, os perfis sem rarefação transônica ficam visualmente indistinguíveis da solução exata.
+
+\paragraph{2. Choques limitam a ordem de convergência.} Um choque continua ocupando um número aproximadamente fixo de células: a camada encolhe com $\Delta x$, mas o erro dentro dela não diminui. Por isso, a teoria prevê ordem $1$ em $L^1$, $1/2$ em $L^2$ e $0$ em $L^\infty$~\cite{leveque1990, leveque2002}. O Q-LF reproduz exatamente esses valores no choque puro. O LF se aproxima deles em $L^1$, mas oscila em $L^\infty$, pois seus degraus par/ímpar podem ou não cair sobre a frente. A baixa ordem em $L^\infty$, portanto, não indica falha do método.
+
+\paragraph{3. O que o refinamento não corrige.} Nas rarefações transônicas, os dois esquemas se comportam de forma oposta:
+\begin{itemize}
+    \item O \textbf{LF} converge nas três normas. A ordem fica abaixo de $1$ (cerca de $0{,}7$ em $L^1$) porque as quinas do leque ainda são arredondadas nas malhas testadas.
+    \item O \textbf{Q-LF} não converge: o erro $L^1$ praticamente estagna, e o choque de expansão permanece em $x=0$. Logo, a falha de entropia não é efeito de malha grossa; o esquema converge para uma solução fraca errada, e seria necessária uma correção de entropia (\emph{entropy fix})~\cite{leveque1990, leveque2002}.
+\end{itemize}
+
+\paragraph{4. Dados suaves no instante de quebra.} Em $t = T_b$, a solução ainda é contínua, mas tem tangente vertical, comportando-se como $(x - x_b)^{1/3}$. Essa singularidade é intermediária entre uma solução suave e um choque, e o mesmo ocorre com as ordens: próximas de $1$ em $L^1$, mas bem menores em $L^2$ e $L^\infty$. No seno, o Q-LF vai melhor que o LF porque sua dissipação se anula exatamente no ponto de quebra, onde $u=0$; na gaussiana, onde isso não ocorre, as ordens dos dois esquemas são quase iguais, embora o erro do Q-LF seja menor.
+
+\subsection{Análise Crítica -- Síntese do Regime Convexo}
+\label{sec:ex1_critica}
+
+Os experimentos com a equação de Burgers permitem extrair uma lição estrutural que ultrapassa a simples comparação de tabelas de erro: \emph{a dissipação numérica não é um mal absoluto a ser minimizado cegamente, mas o próprio mecanismo pelo qual um esquema conservativo seleciona a solução de entropia}.
+
+\paragraph{O dilema entre nitidez e seleção de entropia.} Ao posicionarmos o LF e o Q-LF nos extremos da faixa estável $Q \in [|\tilde{a}|, \Delta x/\Delta t]$, expusemos os custos opostos de cada escolha. O LF paga um preço alto em resolução: sua viscosidade global uniforme~\eqref{eq:eq_modificada} atua indiscriminadamente, gerando degraus de desacoplamento par/ímpar, alargando choques em cinco a seis células e atenuando picos suaves antes mesmo do tempo físico de decaimento $t_d$. Em contrapartida, essa dissipação nunca se anula e garante robustez absoluta diante de rarefações transônicas. O Q-LF inverte esse balanço: ao calibrar a difusão pela velocidade local $|\tilde{a}|$, reduz o erro $L^1$ em até $5{,}5\times$ em choques puros e captura com precisão cirúrgica o \emph{wave breaking} do seno e do pulso gaussiano. Todavia, essa mesma economia torna-se sua falha fatal quando $f'(u)$ muda de sinal em uma expansão: ao zerar $D_{\mathrm{Q}}$ exatamente onde a solução precisa abrir um leque, o Q-LF aprisiona choques de expansão estacionários que nenhuma malha refinada ($N=1000$) é capaz de desfazer.
+
+\paragraph{Conservação não equivale a validade física.} Um resultado particularmente revelador da Tabela~\ref{tab:resumo_refinamento_item_c} é que, nas rarefações transônicas, o Q-LF conserva a massa com precisão de máquina ($|\Delta M| = 0$) enquanto converge para uma solução fisicamente inadmissível. Trata-se de uma confirmação empírica rigorosa dos limites do Teorema de Lax--Wendroff: a forma conservativa assegura apenas que o limite seja uma \emph{solução fraca}, nunca que ela satisfaça a condição de entropia~\eqref{eq:lax-entropia}. Sem um diagnóstico de entropia ou uma correção local no ponto sônico (\emph{entropy fix}), a conservação exata pode produzir falsos positivos numéricos visualmente limpos e sem oscilações.
+
+\paragraph{Por que Burgers ainda é uma zona de conforto.} Apesar dessas sutilezas, o fluxo estritamente convexo $f(u) = \frac{1}{2}u^2$ ainda protege o analista em três aspectos fundamentais: (i) a velocidade característica $f'(u) = u$ é monótona, de modo que todo Problema de Riemann decompõe-se em uma única onda elementar (choque puro ou rarefação pura); (ii) o critério local de Lax~\eqref{eq:lax-entropia}, avaliado apenas nos estados extremos $u_L$ e $u_R$, basta para selecionar a solução física; e (iii) o máximo de $|f'(u)|$ ocorre necessariamente nos extremos presentes na malha, tornando o cálculo da condição CFL direto. A seção seguinte testa o que acontece quando abandonamos essa zona de conforto e introduzimos um único ponto de inflexão no fluxo.
+
+\section{Equação de Buckley--Leverett -- Estudo de um Fluxo com 1 Ponto de Inflexão}
+\label{sec:buckley_leverett}
+
+A transição de um fluxo estritamente convexo (Burgers, Seção~\ref{sec:burgers}) para um fluxo não convexo não representa um mero ajuste algébrico na função $f(u)$: ela altera qualitativamente a geometria das características, o critério de entropia, a estrutura das ondas e até a forma de garantir estabilidade numérica. Na \emph{equação de Buckley--Leverett}, modelo clássico do deslocamento imiscível unidimensional de água e óleo em meios porosos~\cite{leveque1990, leveque2002}, a conservação da saturação de água $S_w(x,t) \in [0, 1]$ segue $(S_w)_t + f_w(S_w)_x = 0$ com o fluxo fracionário não convexo~\cite{leveque2002, holden2015}
+\begin{equation}
+    f_w(S_w) = \frac{M S_w^2}{M S_w^2 + (1 - S_w)^2}, \qquad f_w'(S_w) = \frac{2 M S_w (1 - S_w)}{\big[M S_w^2 + (1 - S_w)^2\big]^2},
+    \label{eq:fluxo_bl}
+\end{equation}
+em que $M > 0$ é a razão de viscosidades óleo/água (fixada em $M = 2{,}0$ nos Itens~a e~b). O fluxo~\eqref{eq:fluxo_bl} possui formato em ``S'' em $[0, 1]$: vale $f_w'(S_w) > 0$ em $(0, 1)$ com $f_w'(0) = f_w'(1) = 0$ (transporte estritamente unidirecional para a direita), e $f_w''(S_w)$ troca de sinal em um único \emph{ponto de inflexão} $S_{\mathrm{infl}} \in (0, 1)$ ($S_{\mathrm{infl}} \approx 0{,}387$ para $M = 2{,}0$), onde a velocidade característica $f_w'$ atinge seu máximo global. Assim, $f_w$ é estritamente convexa ($f_w'$ crescente) em $[0, S_{\mathrm{infl}})$ e estritamente côncava ($f_w'$ decrescente) em $(S_{\mathrm{infl}}, 1]$.
+
+Essa única troca de curvatura derruba, simultaneamente, as três garantias que sustentavam o regime convexo de Burgers:
+\begin{enumerate}
+    \item \textbf{Fim das ondas elementares isoladas:} na injeção de água ($S_L > S_{\mathrm{infl}} > S_R$), saturações intermediárias próximas a $S_{\mathrm{infl}}$ viajam mais rápido que ambos os extremos. O método das características dobra o perfil em uma curva triplamente valorada, enquanto um choque direto entre $S_L$ e $S_R$ teria sua corda secante cortando o gráfico de $f_w$~\cite{leveque2002}. O Problema de Riemann exige agora uma \emph{onda composta}, acoplando choque e rarefação.
+    \item \textbf{Insuficiência do critério local de Lax:} como $f_w'$ não é monótona, verificar apenas as derivadas nas extremidades do salto não impede choques espúrios que cruzam o ponto de inflexão. A seleção da solução física exige a \emph{condição global de entropia de Oleinik}~\cite{leveque1990, leveque2002}: uma descontinuidade entre $S_-$ (à esquerda) e $S_+$ (à direita), com velocidade $s = \frac{f_w(S_+) - f_w(S_-)}{S_+ - S_-}$, é admissível se, e somente se, para todo $S$ entre $S_-$ e $S_+$,
+    \begin{equation}
+        \frac{f_w(S) - f_w(S_-)}{S - S_-} \ge s \ge \frac{f_w(S_+) - f_w(S)}{S_+ - S}.
+        \label{eq:oleinik}
+    \end{equation}
+    Geometricamente, para $S_L > S_R$, \eqref{eq:oleinik} exige que a corda de qualquer choque permaneça inteiramente acima (ou sobre) o gráfico de $f_w$, o que equivale a substituir $f_w$ por sua \emph{menor envoltória côncava} sobre $[S_R, S_L]$ (ou maior envoltória convexa se $S_L < S_R$)~\cite{leveque2002, holden2015}.
+    \item \textbf{Armadilha na condição CFL:} como o máximo de $f_w'$ ocorre no interior do intervalo ($S_{\mathrm{infl}}$), e não nos estados extremos $S_L$ ou $S_R$, uma estimativa ingênua de $a_{\max}$ baseada apenas nos valores presentes na malha subestima a velocidade real da onda nos primeiros passos, podendo violar~\eqref{eq:cfl} e gerar soluções não entrópicas.
+\end{enumerate}
+
+Quando $S_R < S_{\mathrm{infl}} < S_L$ (com secante interceptando $f_w$), a envoltória côncava de Oleinik compõe-se de dois trechos que dão origem à \emph{onda composta}: (i) uma corda reta partindo de $(S_R, f_w(S_R))$ que tangencia o ramo côncavo de $f_w$ em um único estado intermediário pós-choque $S^* \in (S_{\mathrm{infl}}, S_L]$ (\emph{tangência de Welge}~\cite{leveque2002}),
+\begin{equation}
+    s = f_w'(S^*) = \frac{f_w(S^*) - f_w(S_R)}{S^* - S_R},
+    \label{eq:welge}
+\end{equation}
+determinando uma frente de choque frontal de $S_R$ para $S^*$ em $x_s(t) = x_0 + s t$; e (ii) o próprio arco côncavo de $f_w$ em $[S^*, S_L]$, ao longo do qual $f_w'(S_w)$ aumenta espacialmente de $f_w'(S_L)$ até $f_w'(S^*) = s$, abrindo um leque de rarefação contínua acoplado logo atrás do choque. Invertendo $\xi = (x - x_0)/t = f_w'(S_w)$ no ramo monótono $[S^*, S_L]$, obtém-se a solução exata de referência~\cite{leveque1990, leveque2002}:
+\begin{equation}
+    S_w(x,t) =
+    \begin{cases}
+        S_L, & \dfrac{x - x_0}{t} \le f_w'(S_L), \\[0.8em]
+        \big(f_w'\big|_{[S^*, S_L]}\big)^{-1}\!\left(\dfrac{x - x_0}{t}\right), & f_w'(S_L) < \dfrac{x - x_0}{t} < s = f_w'(S^*), \\[0.9em]
+        S_R, & \dfrac{x - x_0}{t} > s.
+    \end{cases}
+    \label{eq:sol_exata_bl}
+\end{equation}
+
+\subsection{Injeção e Solução Composta}
+\label{sec:ex2_item_a}
+
+\paragraph{Experimento.} O problema representa o instante inicial da recuperação secundária de petróleo: um poço injetor, em $x \le x_0 = 0{,}05$, mantém o meio totalmente saturado de água ($S_L = 1{,}0$), enquanto o restante do reservatório contém a saturação inicial de água $S_R = 0{,}2$ (o óleo ocupa $80\%$ dos poros). Resolvemos $(S_w)_t + f_w(S_w)_x = 0$ com~\eqref{eq:fluxo_bl} ($M = 2{,}0$) em $[0, 1]$, com $N = 100$ células, $t_f = 0{,}25$ e $\mathrm{CFL} = 0{,}9$, via LF~\eqref{eq:lf} e Q-LF~\eqref{eq:qlf}, e comparamos com a solução exata~\eqref{eq:sol_exata_bl} pelas métricas da Seção~\ref{sec:introducao}. O passo $\Delta t$ é calculado a partir do máximo de $|f_w'|$ em todo o intervalo $[S_R, S_L]$, e não apenas nos valores presentes na malha (justificativa ao final do item).
+
+\paragraph{Solução de referência.} Como $S_R = 0{,}2 < S_{\mathrm{infl}} \approx 0{,}387 < S_L = 1{,}0$, a construção da Seção~\ref{sec:buckley_leverett} aplica-se diretamente: a corda traçada a partir de $\big(S_R, f_w(S_R)\big)$ tangencia o ramo côncavo de $f_w$ em $S^*$ (Figura~\ref{fig:bl_geometria}), e a Tabela~\ref{tab:ref_bl} reúne as grandezas que definem a onda composta em $t = 0{,}25$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.66\textwidth]{ex2a_fluxo_envoltoria.png}
+    \caption{Fluxo fracionário $f_w(S_w)$ ($M = 2$) e envoltória côncava sobre $[S_R, S_L] = [0{,}2;\, 1]$: a corda de $S_R$ até a tangência em $S^*$ é o choque; o arco de $S^*$ a $S_L$ é a rarefação.}
+    \label{fig:bl_geometria}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \begin{tabular}{llc}
+        \toprule
+        Grandeza & Significado & Valor \\
+        \midrule
+        $S_{\mathrm{infl}}$ & ponto de inflexão de $f_w$ & $0{,}387$ \\
+        $S^*$ & saturação imediatamente atrás da frente & $0{,}483$ \\
+        $f_w(S_R) \to f_w(S^*)$ & fração de água no fluxo, antes e depois da frente & $0{,}111 \to 0{,}636$ \\
+        $s = f_w'(S^*)$ & velocidade da frente de choque & $1{,}854$ \\
+        $x_s(0{,}25) = x_0 + s\,t$ & posição da frente em $t_f$ & $0{,}513$ \\
+        $f_w'(S_L) = 0$ & velocidade da cabeça do leque (fixa em $x_0$) & $0$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{Grandezas da solução exata composta para $S_L = 1{,}0$ e $S_R = 0{,}2$.}
+    \label{tab:ref_bl}
+\end{table}
+
+Fisicamente, a água injetada não varre o óleo de uma só vez: forma-se uma \emph{frente abrupta}, em que a saturação sobe de $S_R$ para $S^*$ e a fração de água no fluido que passa por ali salta de $0{,}111$ para $0{,}636$, seguida por uma \emph{zona de transição gradual} (a rarefação), em que a saturação cresce suavemente de $S^*$ até $S_L$ rumo ao injetor. Como $f_w'$ decresce com $S_w$ nesse trecho, saturações maiores avançam mais devagar, e a ponta $S_L = 1$ permanece ancorada no injetor ($f_w'(1) = 0$). Os esquemas numéricos devem, portanto, reproduzir três regiões: o patamar junto ao injetor, o leque contínuo e a frente de choque.
+
+\input{../resultados/item_2a/tabelas/resumo_bl_item_a.tex}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.43\textwidth}
+        \includegraphics[width=\textwidth]{ex2a_injecao.png}
+        \caption{Domínio completo.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.47\textwidth}
+        \includegraphics[width=\textwidth]{ex2a_injecao_zoom.png}
+        \caption{Detalhe da onda composta.}
+    \end{subfigure}
+    \caption{Injeção de água ($S_L = 1{,}0$, $S_R = 0{,}2$, $N = 100$, $t = 0{,}25$): solução exata, LF e Q-LF. A linha tracejada marca $S^*$ e a pontilhada, a frente $x_s$. Animação completa, com o diagrama de características $(x, t)$: \url{https://github.com/sophiadamm/ic-picme/blob/main/03-leis-conservacao/resultados/item_2a/animacoes/ex2a_injecao_evolucao.gif}.}
+    \label{fig:injecao}
+\end{figure}
+
+\paragraph{Estrutura da onda composta.} Os dois esquemas capturam as três regiões, sem oscilações nem patamares espúrios (Figura~\ref{fig:injecao}). O leque contínuo é bem aproximado; o erro se concentra nas duas extremidades da onda: o injetor e a frente de choque.
+
+\paragraph{Frente de choque.} Ambos espalham a frente para além da posição exata, e a faixa do LF é cerca de duas vezes mais larga que a do Q-LF. Há dois motivos. O primeiro é do problema: pela tangência~\eqref{eq:welge}, as características atrás do choque têm a mesma velocidade que ele, então quase não há a compressão que manteria a frente afiada. O segundo é do esquema: o LF aplica sempre a viscosidade máxima, enquanto o Q-LF a ajusta a $|\tilde{a}|$. Na prática, o poço produtor veria a água chegar antes e de forma gradual, em vez do salto abrupto previsto.
+
+\paragraph{Injetor e condição de contorno.} A solução exata mantém $S_w = 1$ até $x_0$. O Q-LF respeita esse patamar quase até a quina. A difusão do LF, porém, alcança a fronteira esquerda, a apenas cinco células de $x_0$, e reduz a saturação ali para cerca de $0{,}88$: o injetor deixa de injetar água pura. Essa região responde por quase metade do erro $L^1$ do LF.
+
+\paragraph{Métricas e balanço de massa.} O Q-LF reduz o erro $L^1$ em quase três vezes. Já o $L^\infty$ é praticamente igual nos dois, pois é determinado pela célula vizinha ao salto e não mede a largura da frente. O pequeno desvio de massa do LF ($1{,}2\times 10^{-3}$) não significa que o método deixou de ser conservativo: o balanço esperado supõe a entrada $f_w(S_L)=1$, e a saturação reduzida no contorno faz o LF injetar menos água que isso.
+
+\paragraph{Cuidado com a CFL em fluxos não convexos.} Em Burgers, a velocidade máxima está sempre entre os valores presentes na malha. Em Buckley--Leverett, ela ocorre em $S_{\mathrm{infl}}$, que não aparece no dado inicial. Calculando $\Delta t$ apenas com os valores das células, o número de Courant efetivo chega a $1{,}5$. Em um teste preliminar, os dois esquemas convergiram assim para um patamar espúrio que viola~\eqref{eq:oleinik}. Por isso, o máximo de $f_w'$ deve ser tomado em todo o intervalo $[S_R, S_L]$.
+
+\subsection{Estudo de Refinamento de Malha}
+\label{sec:ex2_item_b}
+
+\paragraph{Experimento.} Repetimos o problema de injeção do Item~a ($t_f = 0{,}25$, $\mathrm{CFL} = 0{,}9$) na sequência de malhas $N \in \{100, 200, 400, 800, 1000\}$, via LF~\eqref{eq:lf} e Q-LF~\eqref{eq:qlf}. Assim como na Seção~\ref{sec:item_c}, avaliamos nas normas $L^1$, $L^2$ e $L^\infty$ tanto a ordem empírica local $p_{L^r}^{(k)}$ entre malhas consecutivas~\eqref{eq:ordem_empirica} quanto a ordem global $\bar{p}_{L^r}$ por ajuste linear log-log sobre toda a década de refinamento. A Figura~\ref{fig:painel_refinamento_bl} exibe a evolução dos perfis em domínio completo nas malhas refinadas ($N = 200, 400, 800, 1000$, complementando $N = 100$ da Figura~\ref{fig:injecao}a), enquanto a Tabela~\ref{tab:resumo_refinamento_bl_item_b} e a Figura~\ref{fig:convergencia_bl} consolidam os erros discretos, as ordens de convergência e o balanço de massa.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{ex2b_painel_refinamento.png}
+    \caption{Evolução dos perfis numéricos de LF e Q-LF em domínio completo nas malhas refinadas $N \in \{200, 400, 800, 1000\}$ ($t = 0{,}25$, $\mathrm{CFL} = 0{,}9$), frente à solução exata composta.}
+    \label{fig:painel_refinamento_bl}
+\end{figure}
+
+\input{../resultados/item_2b/tabelas/resumo_refinamento_bl_item_b.tex}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.72\textwidth]{ex2b_convergencia.png}
+    \caption{Decaimento log-log dos erros discretos $L^1$, $L^2$ e $L^\infty$ em função de $N \in \{100, 200, 400, 800, 1000\}$ para LF e Q-LF em Buckley--Leverett ($t = 0{,}25$), comparados às inclinações de referência $\mathcal{O}(N^{-1})$ e $\mathcal{O}(N^{-1/2})$.}
+    \label{fig:convergencia_bl}
+\end{figure}
+
+\paragraph{1. A solução melhora com o refinamento.} A frente se estreita nos dois esquemas, sendo a do Q-LF sempre cerca de metade da do LF (Figura~\ref{fig:painel_refinamento_bl}). No injetor, a camada difusiva do LF se afasta da fronteira, e a saturação na primeira célula sobe de $0{,}88$ para quase $1$. Os defeitos vistos em $N=100$ são, portanto, de resolução.
+
+\paragraph{2. Convergência mais lenta que no choque de Burgers.} As ordens globais em $L^1$ ficam entre $0{,}7$ e $0{,}8$, abaixo dos valores próximos de $1$ do choque puro. Isso não vem do trecho suave: no interior do leque, o Q-LF tem primeira ordem. O que limita a taxa são as duas extremidades da onda composta: a quina junto ao injetor, como nas rarefações de Burgers, e o choque tangente ao leque, onde a compressão é fraca~\cite{leveque2002, holden2015}.
+
+\paragraph{3. Normas e oscilações.} Como há uma descontinuidade, o erro $L^\infty$ não diminui e a ordem em $L^2$ é cerca de metade da obtida em $L^1$, a mesma hierarquia observada em Burgers. As ordens entre pares de malhas oscilam bastante porque a posição exata da frente em relação aos centros das células muda com $N$. Por essa razão, a ordem global $\bar{p}$, ajustada sobre todas as malhas, é a medida mais confiável.
+
+\paragraph{4. Balanço de massa.} O Q-LF mantém $S_w = 1$ no contorno, pois sua dissipação é pequena ali, e conserva a massa até a precisão de máquina. O desvio do LF cai mais de três ordens de grandeza com o refinamento, o que confirma o diagnóstico do Item~a: ele vinha da difusão junto à fronteira, não da formulação conservativa.
+
+\subsection{Estudo sobre o parâmetro \texorpdfstring{$M$}{M}}
+\label{sec:ex2_extra_M}
+
+Nos Itens~a e~b fixamos $M = 2{,}0$; analisamos agora como esse parâmetro altera a onda e o desempenho dos esquemas. Em um meio homogêneo e horizontal, sem capilaridade nem gravidade, a Lei de Darcy bifásica fornece $v_\alpha = -\lambda_\alpha(S_w)\,\partial_x p$ ($\alpha \in \{w, o\}$), com mobilidade $\lambda_\alpha = k\,k_{r\alpha}/\mu_\alpha$, permeabilidade absoluta $k$, viscosidades $\mu_\alpha$ e permeabilidades relativas $k_{rw} = S_w^2$, $k_{ro} = (1 - S_w)^2$~\cite{leveque2002, holden2015}. Como a velocidade total é constante no espaço, o fluxo fracionário da água é
+\begin{equation}
+    f_w(S_w) = \frac{v_w}{v_T} = \frac{\lambda_w(S_w)}{\lambda_w(S_w) + \lambda_o(S_w)} = \frac{M S_w^2}{M S_w^2 + (1 - S_w)^2}, \qquad M = \frac{\mu_o}{\mu_w}.
+    \label{eq:darcy_bl_m}
+\end{equation}
+Logo, $M$ é a \emph{razão de viscosidades óleo/água}, com três regimes:
+\begin{itemize}
+    \item \textbf{Favorável ($M < 1$):} água mais viscosa que o óleo, como na injeção de polímeros, o que promove uma varredura compacta;
+    \item \textbf{Viscosidades iguais ($M = 1$):} caso simétrico, com $S_{\mathrm{infl}} = 0{,}5$;
+    \item \textbf{Desfavorável ($M > 1$):} óleo mais viscoso, em que a água tende a criar caminhos preferenciais (\emph{canalização}) e deixar óleo para trás.
+\end{itemize}
+
+Aumentar $M$ desloca o ponto de inflexão para saturações menores. Para $S_R < 1/2$ e $S_L = 1$, a tangência de Welge~\eqref{eq:welge} tem solução explícita:
+\begin{equation}
+    S^*(M) = \max\!\left(S_R,\; \frac{-S_R + \sqrt{S_R^2 + \dfrac{1 - 2S_R}{M + 1}}}{1 - 2S_R}\right), \qquad M_{\mathrm{crit}}(S_R) = \frac{1}{S_R^2(3 - 2S_R)} - 1.
+    \label{eq:welge_fechada_m}
+\end{equation}
+O ponto relevante é a existência de um valor crítico. Com $S_R = 0{,}2$, tem-se $M_{\mathrm{crit}} = 112/13 \approx 8{,}6$; para $M \ge M_{\mathrm{crit}}$, o fluxo é côncavo em todo $[S_R, S_L]$, \emph{o choque desaparece} e resta uma rarefação pura, com borda dianteira de velocidade $s = f_w'(S_R)$. Sem água inicial ($S_R = 0$), haveria choque para qualquer $M$. Para medir o efeito prático, usamos o instante em que a água chega ao poço produtor em $x=1$ (\emph{breakthrough}), $t_{\mathrm{bt}} = (1 - x_0)/s$, e a fração do óleo recuperada até então:
+\begin{equation}
+    \mathrm{RF}_{\mathrm{bt}}(M) = \frac{1 - f_w(S_R)}{s(M)\,(1 - S_R)}.
+    \label{eq:recuperacao_bt}
+\end{equation}
+
+\paragraph{Experimento.} Mantendo a configuração dos Itens~a e~b ($S_L = 1{,}0$, $S_R = 0{,}2$, $x_0 = 0{,}05$, $t_f = 0{,}25$, $\mathrm{CFL} = 0{,}9$), variamos $M \in \{0{,}25,\, 0{,}5,\, 1{,}0,\, 2{,}0,\, 5{,}0,\, 10{,}0\}$ sobre a mesma sequência de malhas $N \in \{100, 200, 400, 800, 1000\}$ em LF e Q-LF, cobrindo desde a injeção viscosificada ($M < 1$) até o regime supercrítico sem choque ($M = 10 > M_{\mathrm{crit}}$). A Figura~\ref{fig:fluxos_regimes_m} e a Tabela~\ref{tab:resumo_fisico_bl_m} sintetizam a geometria de Welge e as métricas físicas exatas; a Figura~\ref{fig:painel_perfis_m} compara os perfis espaciais em $N = 100$; e a Tabela~\ref{tab:resumo_numerico_bl_m} e a Figura~\ref{fig:erros_convergencia_m} reúnem os erros discretos, o balanço de massa e as ordens globais $\bar{p}$.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{ex2m_fluxos_regimes.png}
+    \caption{Efeito de $M = \mu_o/\mu_w$ sobre o modelo exato ($S_L = 1{,}0$, $S_R = 0{,}2$): (a) curvas de fluxo fracionário $f_w(S_w; M)$, lugar das inflexões e cordas tangentes de Welge; (b) evolução contínua de $S^*(M)$, $S_{\mathrm{infl}}(M)$, velocidade frontal $s(M)$ e recuperação no \emph{breakthrough} $\mathrm{RF}_{\mathrm{bt}}(M)$, destacando a extinção do choque em $M_{\mathrm{crit}} = 112/13 \approx 8{,}62$.}
+    \label{fig:fluxos_regimes_m}
+\end{figure}
+
+\input{../resultados/item_2m/tabelas/resumo_fisico_bl_m.tex}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\textwidth]{ex2m_painel_perfis.png}
+    \caption{Perfis espaciais $S_w(x, 0{,}25)$ ($N = 100$, $\mathrm{CFL} = 0{,}9$) para $M \in \{0{,}25, 0{,}5, 1, 2, 5, 10\}$: transição do deslocamento quase-pistão ($M = 0{,}25$) até a rarefação pura sem choque frontal ($M = 10 > M_{\mathrm{crit}}$).}
+    \label{fig:painel_perfis_m}
+\end{figure}
+
+\input{../resultados/item_2m/tabelas/resumo_numerico_bl_m.tex}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.94\textwidth]{ex2m_erros_convergencia.png}
+    \caption{Comportamento numérico em função de $M$ ($t = 0{,}25$): (a) erro $L^1$ em $N = 100$ e $N = 1000$ para LF e Q-LF; (b) ordens empíricas globais $\bar{p}_{L^1}$, $\bar{p}_{L^2}$ e $\bar{p}_{L^\infty}$ ajustadas sobre $N \in \{100, 200, 400, 800, 1000\}$.}
+    \label{fig:erros_convergencia_m}
+\end{figure}
+
+\paragraph{1. Efeito físico: quanto maior $M$, pior a varredura.} Com $M = 0{,}25$, forma-se uma frente alta, quase como um pistão, que recupera $91\%$ do óleo antes de a água chegar ao produtor. À medida que $M$ cresce, o choque diminui e a frente acelera. Em $M = 10$, já acima do valor crítico, não há mais choque: a água avança como uma língua contínua, chega em menos da metade do tempo e apenas $26\%$ do óleo é recuperado até então (Figuras~\ref{fig:fluxos_regimes_m} e~\ref{fig:painel_perfis_m}).
+
+\paragraph{2. Efeito numérico: o LF piora e o Q-LF não.} O erro do LF cresce com $M$, enquanto a vantagem do Q-LF passa de cerca de $2{,}5$ para $11$ vezes (Figura~\ref{fig:erros_convergencia_m}a). A causa está no injetor: ali, a solução exata fica mais íngreme quando $M$ aumenta, e a velocidade máxima maior eleva a viscosidade global do LF, que corrói o patamar $S_w = 1$. Já a dissipação do Q-LF acompanha a velocidade local, pequena perto de $S_w = 1$, e preserva o contorno para todos os valores de $M$.
+
+\paragraph{3. Nitidez da frente e entropia.} Quanto menor $M$, maior a diferença de velocidade entre o choque e o estado à sua frente, o que comprime melhor a transição numérica. Para $M$ grande, essa compressão enfraquece e a frente se espalha mais. Diferentemente de Burgers, aqui $f_w' > 0$ em $(0,1)$: não há ponto sônico interior, e o Q-LF resolve inclusive a rarefação pura sem violar a entropia.
+
+\paragraph{4. Convergência.} Enquanto há um choque significativo ($M \le 2$), o erro $L^\infty$ não diminui com o refinamento. Quando ele enfraquece ($M = 5$) e desaparece ($M = 10$), a solução se regulariza e as ordens em $L^2$ e $L^\infty$ melhoram. A exceção é a ordem em $L^1$ do LF, que piora com $M$ devido à camada cada vez mais íngreme junto ao injetor.
+
+\subsection{Análise Crítica}
+\label{sec:ex2_item_c}
+
+A integração dos resultados obtidos nos Itens~a, b e no estudo paramétrico em $M$ permite responder rigorosamente às duas exigências centrais do problema de Buckley--Leverett: o cumprimento da conservação local e global de massa e a fidelidade na captura da onda composta sob um fluxo não convexo.
+
+\paragraph{1. Conservação local vs.\ balanço global de massa.} Pela construção telescópica de volumes finitos~\eqref{eq:metodo_conservativo}, tanto o LF quanto o Q-LF cumprem rigorosamente a \emph{conservação local} em cada interface interna: toda massa que sai da célula $j$ entra exatamente na célula $j+1$. Ainda assim, a Tabela~\ref{tab:resumo_refinamento_bl_item_b} expõe um contraste instrutivo no \emph{balanço global} $|\Delta M|$: enquanto o Q-LF preserva a massa até a precisão de máquina ($\sim 10^{-16}$ em todas as malhas e todos os valores de $M$), o LF exibe um desvio mensurável ($1{,}2\times 10^{-3}$ em $N=100$, caindo para $5{,}2\times 10^{-7}$ em $N=1000$). Esse achado desmonta uma leitura apressada: o desvio do LF não viola a conservação interna do esquema, mas revela a \emph{interação entre difusão artificial e condição de contorno}. Como a viscosidade global do LF propaga-se contra o escoamento até a borda esquerda ($x=0$), ela deprime a saturação na célula do injetor (de $1{,}0$ para $0{,}88$ em $N=100$, e ainda mais severamente para $M$ alto), fazendo com que o fluxo numérico efetivamente injetado seja inferior ao valor teórico $f_w(S_L) = 1$. Em outras palavras, um esquema estritamente conservativo no interior pode, por excesso de difusão nas fronteiras, alterar a própria física de injeção imposta ao reservatório.
+
+\paragraph{2. Comportamento numérico da onda composta (rarefação + choque).} Sob a condição CFL corretamente calibrada pelo máximo global de $f_w'$ em $[S_R, S_L]$, ambos os esquemas selecionam automaticamente a envoltória côncava de Oleinik~\eqref{eq:oleinik}--\eqref{eq:sol_exata_bl}, reproduzindo o patamar no injetor, o leque de rarefação e a frente de choque em $x_s = 0{,}513$ com a saturação pós-choque $S^* = 0{,}483$ prevista pela tangência de Welge. Contudo, a estrutura composta impõe um limite de precisão que não existia no choque puro de Burgers:
+\begin{itemize}
+    \item \textbf{Choque marginalmente compressivo:} pela condição de tangência $s = f_w'(S^*)$, as características logo atrás do choque viajam exatamente à mesma velocidade da frente. Sem compressão forte pela retaguarda, a camada de transição numérica espalha-se mais facilmente e a taxa global de convergência em $L^1$ estaciona em $\bar{p}_{L^1} \approx 0{,}70$--$0{,}78$, abaixo da primeira ordem plena ($\approx 1{,}0$) obtida no choque puro de Burgers.
+    \item \textbf{Inversão de papéis do Q-LF frente a Burgers:} o ponto mais notável do confronto entre as Seções~\ref{sec:burgers} e~\ref{sec:buckley_leverett} é a reabilitação completa do Q-LF. Em Burgers, o Q-LF falhava catastroficamente em rarefações transônicas porque $f'(u) = u$ trocava de sinal no interior do leque. Em Buckley--Leverett, o fluxo é estritamente crescente ($f_w' > 0$ em $(0,1)$): não existe ponto sônico interior onde $\tilde{a}$ se anule em expansão. Assim, o Q-LF entrega o melhor dos dois mundos --- captura a frente de choque com metade da largura do LF, preserva intacto o patamar $S_w = 1$ no injetor (onde $f_w'(1) = 0$ reduz naturalmente sua dissipação) e converge corretamente inclusive no regime supercrítico de rarefação pura ($M = 10$), alcançando erro $L^1$ até $10{,}8\times$ menor que o LF.
+\end{itemize}
+
+\paragraph{3. Lição prática para escoamentos não convexos.} Do ponto de vista de engenharia de reservatórios, o erro numérico não é uma abstração: o alargamento excessivo da frente pelo LF antecipa artificialmente o \emph{breakthrough} no poço produtor, enquanto a corrosão do contorno subestima o volume de água injetado. O Q-LF mitiga ambos os artefatos com o mesmo custo assintótico de primeira ordem, desde que o analista respeite a principal armadilha do fluxo não convexo: calcular a condição CFL sobre o espectro completo de saturações $[S_R, S_L]$ (incluindo $S_{\mathrm{infl}}$), sob pena de o método convergir para patamares espúrios que violam Oleinik.
+
+\section{Conclusão}
+\label{sec:conclusao}
+
+Ao abrir este trabalho com a máxima de Lavoisier, destacamos que, nas leis de conservação hiperbólicas, conservar a grandeza física é o ponto de partida, mas jamais o ponto de chegada. Ao longo das simulações de Burgers e Buckley--Leverett, verificamos na prática o paradoxo anunciado na Introdução: a passagem do contínuo para o discreto transforma a viscosidade artificial em uma faca de dois gumes, simultaneamente indispensável para selecionar a solução de entropia e responsável pelos principais artefatos que degradam a solução numérica.
+
+A comparação sistemática entre Lax--Friedrichs (LF) e sua Q-forma escalar (Q-LF) desfaz a noção simplista de que existe um esquema universalmente superior, mostrando que o desempenho de cada método emerge diretamente da geometria do fluxo $f(u)$:
+\begin{itemize}
+    \item \textbf{No fluxo convexo (Burgers):} o Q-LF impõe-se com folga em choques puros e na evolução de dados suaves até o \emph{wave breaking} e o decaimento pós-choque, estreitando frentes e evitando o achatamento prematuro das cristas provocado pelo LF. Todavia, quando a rarefação cruza o ponto sônico $u=0$, a anulação da dissipação local $D_{\mathrm{Q}}$ aprisiona choques de expansão estacionários que resistem até $N=1000$ --- comprovando que conservação exata ($|\Delta M|=0$) e consistência não garantem validade física sem critério de entropia.
+    \item \textbf{Na transição para o fluxo não convexo (Buckley--Leverett):} a presença de um único ponto de inflexão substitui as ondas elementares por ondas compostas (rarefação + choque tangente), torna insuficiente o critério local de Lax em favor da envoltória côncava de Oleinik e desloca o máximo de $|f_w'|$ para o interior do intervalo, exigindo cautela redobrada na condição CFL. Nesse cenário unidirecional ($f_w' > 0$), sem ponto sônico interior, o Q-LF supera o LF em todas as frentes: preserva o patamar de injeção, mantém o balanço global de massa até a precisão de máquina e reduz o erro $L^1$ em até uma ordem de grandeza conforme a razão de viscosidades $M$ cresce.
+\end{itemize}
+
+Em última instância, este estudo mostra que simular leis de conservação com rigor exige olhar além dos gráficos suaves e dos resíduos de massa próximos de zero. O refinamento de malha corrige a difusão excessiva e os desvios induzidos pelo contorno no LF, mas jamais corrige uma violação de entropia no Q-LF nem uma condição CFL subestimada em fluxos não convexos. Conservar na malha o que a natureza conserva no contínuo depende, acima de tudo, de compreender a geometria das características que se escondem por trás de cada fluxo.
+
+%-------------------------------------------------------------------------------------
+\begin{thebibliography}{9}
+    \bibitem{leveque1990} Randall J. LeVeque. \newblock \emph{Numerical Methods for Conservation Laws}. \newblock Lectures in Mathematics, ETH-Z\"urich. Birkh\"auser-Verlag, Basel, 1990.
+    \bibitem{leveque2002} Randall J. LeVeque. \newblock \emph{Finite Volume Methods for Hyperbolic Problems}. \newblock Cambridge Texts in Applied Mathematics. Cambridge University Press, 2002.
+    \bibitem{leveque2007} Randall J. LeVeque. \newblock \emph{Finite Difference Methods for Ordinary and Partial Differential Equations: Steady-State and Time-Dependent Problems}. \newblock Society for Industrial and Applied Mathematics (SIAM), Philadelphia, 2007.
+    \bibitem{thomas1995} J. W. Thomas. \newblock \emph{Numerical Partial Differential Equations: Finite Difference Methods}. \newblock Texts in Applied Mathematics, vol.~22. Springer-Verlag, New York, 1995.
+    \bibitem{strikwerda2004} John C. Strikwerda. \newblock \emph{Finite Difference Schemes and Partial Differential Equations}. \newblock 2nd ed. Society for Industrial and Applied Mathematics (SIAM), Philadelphia, 2004.
+    \bibitem{morton2005} K. W. Morton e D. F. Mayers. \newblock \emph{Numerical Solution of Partial Differential Equations: An Introduction}. \newblock 2nd ed. Cambridge University Press, 2005.
+    \bibitem{holden2015} Helge Holden e Nils Henrik Risebro. \newblock \emph{Front Tracking for Hyperbolic Conservation Laws}. \newblock 2nd ed. Applied Mathematical Sciences. Springer-Verlag, Berlin Heidelberg, 2015.
+
+    \bibitem{noullez1994} A. Noullez e M. Vergassola.
+    \newblock A Fast Legendre Transform Algorithm and Applications to the Adhesion Model.
+    \newblock \emph{Journal of Scientific Computing}, Vol.~9, No.~3, 1994.
+
+    \bibitem{bendaas2018} Saida Bendaas.
+    \newblock Periodic wave shock solutions of Burgers equations.
+    \newblock \emph{Cogent Mathematics \& Statistics}, Taylor \& Francis, 2018.
+
+    \bibitem{ohwada2009} Taku Ohwada.
+    \newblock Cole--Hopf Transformation as Numerical Tool for the Burgers Equation.
+    \newblock \emph{Applied and Computational Mathematics}, Vol.~8, No.~1, pp.~107--113, 2009.
+    \end{thebibliography}
+
+
+\end{document}

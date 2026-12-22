@@ -1,18 +1,18 @@
-\begin{table}[H]
+\begin{table}[htbp]
     \centering
     \footnotesize
     \begin{tabular}{llcccc}
         \toprule
-        Caso & Esquema & Erro $L^1$ & Erro $L^2$ & Erro $L^\infty$ & $|\Delta M|$ \\
+        Caso $(u_L;\, u_R)$ & Esquema & Erro $L^1$ & Erro $L^2$ & Erro $L^\infty$ & $|\Delta M|$ \\
         \midrule
-        Rarefação Transônica & LF & 1.046e-01 & 1.225e-01 & 2.312e-01 & 7.11e-17 \\
-        Rarefação Transônica & Q-LF & 4.000e-01 & 5.158e-01 & 9.500e-01 & 0.00e+00 \\
-        Choque Puro & LF & 8.485e-02 & 1.943e-01 & 4.916e-01 & 0.00e+00 \\
-        Choque Puro & Q-LF & 1.546e-02 & 5.462e-02 & 1.932e-01 & 0.00e+00 \\
-        Ponto Sônico & LF & 9.146e-02 & 1.122e-01 & 2.250e-01 & 0.00e+00 \\
-        Ponto Sônico & Q-LF & 1.164e-01 & 1.868e-01 & 4.503e-01 & 0.00e+00 \\
+        Rarefação Pura $(-1{,}0;\, 1{,}0)$ & LF & 1.046e-01 & 1.225e-01 & 2.312e-01 & 7.11e-17 \\
+        Rarefação Pura $(-1{,}0;\, 1{,}0)$ & Q-LF & 4.000e-01 & 5.158e-01 & 9.500e-01 & 0.00e+00 \\
+        Choque Puro $(1{,}5;\, -0{,}5)$ & LF & 8.485e-02 & 1.943e-01 & 4.916e-01 & 0.00e+00 \\
+        Choque Puro $(1{,}5;\, -0{,}5)$ & Q-LF & 1.546e-02 & 5.462e-02 & 1.932e-01 & 0.00e+00 \\
+        Ponto Sônico $(-1{,}0;\, 0{,}5)$ & LF & 9.146e-02 & 1.122e-01 & 2.250e-01 & 0.00e+00 \\
+        Ponto Sônico $(-1{,}0;\, 0{,}5)$ & Q-LF & 1.164e-01 & 1.868e-01 & 4.503e-01 & 0.00e+00 \\
         \bottomrule
     \end{tabular}
-    \caption{Erros discretos e conservação de massa nos problemas de Riemann de Burgers ($N = 100$, $t = 0.4$, $\text{CFL} = 0.9$).}
+    \caption{Erros discretos e conservação de massa nos problemas de Riemann de Burgers ($N = 100$, $t = 0{,}4$, $\mathrm{CFL} = 0{,}9$).}
     \label{tab:resumo_riemann_item_a}
 \end{table}

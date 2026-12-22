@@ -31,7 +31,7 @@ M_CRIT = 112.0 / 13.0  # limiar exato para S_R = 0.2: S_infl(M_crit) = S_R = 0.2
 VALORES_M_FISICO = [0.25, 0.5, 1.0, 2.0, 5.0, M_CRIT, 10.0]
 
 MALHAS = [100, 200, 400, 800, 1000]
-N_PAINEL = 100
+N_PAINEL = 400
 TF = 0.25
 CFL = 0.9
 X0 = 0.05

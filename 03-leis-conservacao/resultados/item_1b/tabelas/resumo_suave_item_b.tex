@@ -1,28 +1,29 @@
-\begin{table}[H]
+\begin{table}[htbp]
     \centering
     \footnotesize
-    \begin{tabular}{lclcccc}
+    \begin{tabular}{llclcccc}
         \toprule
-        Caso & $t$ & Esquema & Erro $L^1$ & Erro $L^2$ & Erro $L^\infty$ & $|\Delta M|$ \\
+        Caso & Fase & $t$ & Esquema & Erro $L^1$ & Erro $L^2$ & Erro $L^\infty$ & $|\Delta M|$ \\
         \midrule
-        Seno & 0.5 & LF & 7.551e-02 & 3.982e-02 & 3.979e-02 & 7.98e-17 \\
-        Seno & 0.5 & Q-LF & 3.085e-02 & 1.769e-02 & 3.039e-02 & 1.43e-16 \\
-        Seno & 1 & LF & 2.048e-01 & 2.063e-01 & 3.981e-01 & 7.52e-18 \\
-        Seno & 1 & Q-LF & 5.475e-02 & 4.083e-02 & 6.817e-02 & 6.58e-17 \\
-        Seno & 1.57 & LF & 1.811e-01 & 2.549e-01 & 6.797e-01 & 2.10e-17 \\
-        Seno & 1.57 & Q-LF & 3.148e-02 & 1.503e-02 & 1.919e-02 & 1.51e-16 \\
-        Seno & 3 & LF & 1.295e-01 & 1.765e-01 & 4.788e-01 & 1.05e-16 \\
-        Seno & 3 & Q-LF & 3.081e-02 & 1.623e-02 & 2.356e-02 & 1.08e-16 \\
-        Exponencial & 0.2 & LF & 6.489e-02 & 6.569e-02 & 1.367e-01 & 1.11e-16 \\
-        Exponencial & 0.2 & Q-LF & 1.960e-02 & 2.480e-02 & 5.928e-02 & 0.00e+00 \\
-        Exponencial & 0.369 & LF & 1.134e-01 & 1.336e-01 & 3.263e-01 & 0.00e+00 \\
-        Exponencial & 0.369 & Q-LF & 4.204e-02 & 7.164e-02 & 2.055e-01 & 0.00e+00 \\
-        Exponencial & 0.551 & LF & 1.351e-01 & 1.732e-01 & 4.772e-01 & 0.00e+00 \\
-        Exponencial & 0.551 & Q-LF & 4.493e-02 & 9.088e-02 & 3.327e-01 & 0.00e+00 \\
-        Exponencial & 1 & LF & 1.223e-01 & 1.463e-01 & 3.628e-01 & 0.00e+00 \\
-        Exponencial & 1 & Q-LF & 3.536e-02 & 6.292e-02 & 2.162e-01 & 0.00e+00 \\
+        Seno & Pré-quebra & $0{,}5$ & LF & 7.551e-02 & 3.982e-02 & 3.979e-02 & 7.98e-17 \\
+        Seno & Pré-quebra & $0{,}5$ & Q-LF & 3.085e-02 & 1.769e-02 & 3.039e-02 & 1.43e-16 \\
+        Seno & Quebra ($T_b$) & $1{,}0$ & LF & 2.048e-01 & 2.063e-01 & 3.981e-01 & 7.52e-18 \\
+        Seno & Quebra ($T_b$) & $1{,}0$ & Q-LF & 5.475e-02 & 4.083e-02 & 6.817e-02 & 6.58e-17 \\
+        Seno & Limite ($t_d$) & $1{,}57$ & LF & 1.811e-01 & 2.549e-01 & 6.797e-01 & 2.10e-17 \\
+        Seno & Limite ($t_d$) & $1{,}57$ & Q-LF & 3.148e-02 & 1.503e-02 & 1.919e-02 & 1.51e-16 \\
+        Seno & Pós-decaimento & $3{,}0$ & LF & 1.295e-01 & 1.765e-01 & 4.788e-01 & 1.05e-16 \\
+        Seno & Pós-decaimento & $3{,}0$ & Q-LF & 3.081e-02 & 1.623e-02 & 2.356e-02 & 1.08e-16 \\
+        \midrule
+        Exponencial & Pré-quebra & $0{,}2$ & LF & 6.489e-02 & 6.569e-02 & 1.367e-01 & 1.11e-16 \\
+        Exponencial & Pré-quebra & $0{,}2$ & Q-LF & 1.960e-02 & 2.480e-02 & 5.928e-02 & 0.00e+00 \\
+        Exponencial & Quebra ($T_b$) & $0{,}369$ & LF & 1.134e-01 & 1.336e-01 & 3.263e-01 & 0.00e+00 \\
+        Exponencial & Quebra ($T_b$) & $0{,}369$ & Q-LF & 4.204e-02 & 7.164e-02 & 2.055e-01 & 0.00e+00 \\
+        Exponencial & Limite ($t_d$) & $0{,}551$ & LF & 1.351e-01 & 1.732e-01 & 4.772e-01 & 0.00e+00 \\
+        Exponencial & Limite ($t_d$) & $0{,}551$ & Q-LF & 4.493e-02 & 9.088e-02 & 3.327e-01 & 0.00e+00 \\
+        Exponencial & Pós-decaimento & $1{,}0$ & LF & 1.223e-01 & 1.463e-01 & 3.628e-01 & 0.00e+00 \\
+        Exponencial & Pós-decaimento & $1{,}0$ & Q-LF & 3.536e-02 & 6.292e-02 & 2.162e-01 & 0.00e+00 \\
         \bottomrule
     \end{tabular}
-    \caption{Erros discretos e conservação de massa para dados iniciais suaves em Burgers ($N = 100$, $\text{CFL} = 0.9$).}
+    \caption{Erros discretos e conservação de massa nas quatro fases de dados iniciais suaves em Burgers ($N = 100$, $\mathrm{CFL} = 0{,}9$).}
     \label{tab:resumo_suave_item_b}
 \end{table}
